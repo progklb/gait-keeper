@@ -16,6 +16,7 @@ import com.erl.gaitkeeper.data.Json
 import com.erl.gaitkeeper.data.Patient
 import com.erl.gaitkeeper.data.PatientStore
 import com.erl.gaitkeeper.data.Visit
+import com.erl.gaitkeeper.data.carryForward
 import com.erl.gaitkeeper.data.mergePatients
 import com.erl.gaitkeeper.data.todayShort
 import com.erl.gaitkeeper.logic.VisitContext
@@ -137,8 +138,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun startVisit() {
         val last = saved.lastOrNull()
         prev = last ?: Visit()
-        cur = last?.copy(m = emptyList(), n = "", cn = "", x = emptyMap(), iso = null, d = todayShort())
-            ?: Visit(d = todayShort())
+        cur = carryForward(last, todayShort())
         revision++
     }
 

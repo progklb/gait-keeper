@@ -48,6 +48,13 @@ data class Patient(
 fun todayShort(date: LocalDate = LocalDate.now()): String =
     date.format(DateTimeFormatter.ofPattern("d MMM", Locale.UK)).replace("Sept", "Sep")
 
+/**
+ * Carry-forward rule: a new visit copies the last saved visit's scores, findings and circle
+ * pace. Modalities, treatment notes, conformation notes and extra limbs start empty.
+ */
+fun carryForward(last: Visit?, today: String): Visit =
+    last?.copy(m = emptyList(), n = "", cn = "", x = emptyMap(), iso = null, d = today) ?: Visit(d = today)
+
 // ---------------------------------------------------------------- JSON (prototype-compatible)
 
 object Json {

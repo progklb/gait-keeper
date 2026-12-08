@@ -1,0 +1,144 @@
+package com.erl.gaitkeeper
+
+import com.erl.gaitkeeper.data.Demo
+import com.erl.gaitkeeper.data.Extra
+import com.erl.gaitkeeper.data.Json
+import com.erl.gaitkeeper.data.Patient
+import com.erl.gaitkeeper.data.Visit
+import com.erl.gaitkeeper.data.carryForward
+import com.erl.gaitkeeper.data.mergePatients
+import com.erl.gaitkeeper.logic.Pronouns
+import com.erl.gaitkeeper.logic.Reports
+import com.erl.gaitkeeper.logic.Trends
+import com.erl.gaitkeeper.logic.VisitContext
+import com.erl.gaitkeeper.logic.gaitFindings
+import com.erl.gaitkeeper.logic.pattern
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LogicTest {
+    private val horse = Patient(id = "p1", name = "Star", breed = "Warmblood", sex = "mare", upd = 1)
+
+    // A backup exactly as the HTML prototype writes it.
+    private val prototypeBackup = """
+        {"app":"equine-physio","v":1,"patients":[{"id":"p1700000000000","kind":"patient","name":"Bella","owner":"Sam","age":"11","breed":"TB mare","disc":"Dressage",
+         "visits":[{"d":"7 Dec","iso":"2025-12-07T08:00:00.000Z","s":{"trotS":2,"lungeL":1,"p_thoracic_L":2,"cervL":2},
+           "t":{"trotS|LF":true,"trotS|head nod":true,"cf_neck|ewe neck":true,"p_thoracic_L|spasm":false},
+           "x":{"trotS":[{"l":"RF","s":2,"f":{"dishing":true}}]},"m":["Laser","PEMF"],"n":"laser 6J","cn":"long toe","pc":{"lungeL":"trot","lungeR":""}}],
+         "upd":1700000000000}]}
+    """.trimIndent()
+
+    @Test fun prototypeBackupImportsAndRoundTrips() {
+        val ps = Json.parseBackup(prototypeBackup)
+        assertEquals(1, ps.size)
+        val v = ps[0].visits.single()
+        assertEquals(2, v.s["trotS"])
+        assertTrue(v.on("trotS|LF"))
+        assertFalse(v.on("p_thoracic_L|spasm"))
+        assertEquals(Extra("RF", 2, mapOf("dishing" to true)), v.x["trotS"]!!.single())
+        assertEquals("trot", v.pc["lungeL"])
+        assertEquals(listOf("Laser", "PEMF"), v.m)
+        // our export reads back to the same thing
+        val again = Json.parseBackup(Json.backup(ps))
+        assertEquals(ps, again)
+        assertTrue(Json.backup(ps).contains("\"app\": \"equine-physio\""))
+    }
+
+    @Test fun demoNeverExported() {
+        assertTrue(Json.parseBackup(Json.backup(listOf(Demo.patient, horse))).none { it.demo || it.id == "demo" })
+    }
+
+    @Test fun importMergesByIdNewerWins() {
+        val old = horse.copy(name = "Old", upd = 5)
+        val (m1, n1) = mergePatients(listOf(old), listOf(horse.copy(name = "Newer", upd = 9), horse.copy(id = "p2", upd = 1)))
+        assertEquals(2, n1)
+        assertEquals("Newer", m1.first { it.id == "p1" }.name)
+        val (m2, n2) = mergePatients(m1, listOf(horse.copy(name = "Stale", upd = 2)))
+        assertEquals(0, n2)
+        assertEquals("Newer", m2.first { it.id == "p1" }.name)
+    }
+
+    @Test fun carryForwardKeepsScoresButClearsTreatment() {
+        val last = Visit(d = "1 Dec", iso = "x", s = mapOf("trotS" to 3), t = mapOf("trotS|LF" to true),
+            x = mapOf("trotS" to listOf(Extra("RH", 2))), m = listOf("Laser"), n = "notes", cn = "conf", pc = mapOf("lungeL" to "walk"))
+        val v = carryForward(last, "8 Dec")
+        assertEquals(3, v.s["trotS"]); assertTrue(v.on("trotS|LF")); assertEquals("walk", v.pc["lungeL"])
+        assertTrue(v.m.isEmpty()); assertEquals("", v.n); assertEquals("", v.cn); assertTrue(v.x.isEmpty())
+        assertNull(v.iso); assertEquals("8 Dec", v.d)
+    }
+
+    private fun cur(score: Int, limb: String, extra: List<Extra>) =
+        Visit(d = "8 Dec", s = mapOf("trotS" to score), t = mapOf("trotS|$limb" to true), x = mapOf("trotS" to extra))
+
+    @Test fun limbPatterns() {
+        assertEquals("bilateral", pattern(cur(2, "LF", listOf(Extra("RF", 2))), "trotS")!!.cls)
+        assertEquals("bilateral", pattern(cur(2, "LH", listOf(Extra("RH", 1))), "trotS")!!.cls)
+        assertEquals("concomitant", pattern(cur(2, "LF", listOf(Extra("RH", 1))), "trotS")!!.cls)
+        assertEquals("multilimb", pattern(cur(2, "LF", listOf(Extra("RH", 1), Extra("LH", 1))), "trotS")!!.cls)
+        assertNull(pattern(cur(2, "LF", emptyList()), "trotS"))
+    }
+
+    @Test fun clinicalUsesTermsOwnerUsesPlaces() {
+        val v = cur(2, "LH", listOf(Extra("RH", 2)))
+        val ctx = VisitContext(horse, emptyList(), Visit(), v)
+        assertTrue(Reports.clinical(ctx).contains("(bilateral stiffness)"))
+        val owner = Reports.ownerSummary(ctx)
+        assertTrue(owner, owner.contains("mild stiffness in both hind legs"))
+        assertFalse(owner.contains("bilateral"))
+    }
+
+    @Test fun unevennessOnlyAtGradeThree() {
+        val mild = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), Visit(d = "x", s = mapOf("trotS" to 2))))
+        assertFalse(mild.contains("unevenness"))
+        assertTrue(mild.contains("change in how she moves"))
+        val marked = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), Visit(d = "x", s = mapOf("trotS" to 3))))
+        assertTrue(marked.contains("unevenness"))
+    }
+
+    @Test fun firstVisitHasNoComparisons() {
+        val v = Visit(d = "8 Dec", s = mapOf("trotS" to 2, "p_thoracic_L" to 2))
+        val first = Reports.clinical(VisitContext(horse, emptyList(), Visit(), v))
+        assertFalse(first.contains("last visit")); assertFalse(first.contains("improved from"))
+        val prev = Visit(d = "1 Dec", s = mapOf("trotS" to 3, "p_thoracic_L" to 3))
+        val second = Reports.clinical(VisitContext(horse, listOf(prev), prev, v))
+        assertTrue(second.contains("improved from 3/5 last visit"))
+        assertTrue(Reports.ownerSummary(VisitContext(horse, listOf(prev), prev, v)).contains("looking better"))
+    }
+
+    @Test fun conformationNeverInOwnerSummary() {
+        val v = Visit(d = "8 Dec", t = mapOf("cf_neck|ewe neck" to true, "cf_hockL|sickle hock" to true), cn = "Toes long", m = listOf("Laser"), n = "Laser 6J/cm2")
+        val ctx = VisitContext(horse, emptyList(), Visit(), v)
+        val clinical = Reports.clinical(ctx)
+        assertTrue(clinical.contains("CONFORMATION")); assertTrue(clinical.contains("Left hock: sickle hock."))
+        val owner = Reports.ownerSummary(ctx)
+        assertFalse(owner.contains("ewe")); assertFalse(owner.contains("sickle")); assertFalse(owner.contains("Toes long"))
+        assertFalse(owner.contains("6J"))
+        assertTrue(owner.contains("Treatment today: laser therapy."))
+    }
+
+    @Test fun pronounsFollowSex() {
+        val v = Visit(d = "x", s = mapOf("trotS" to 0))
+        fun summary(p: Patient) = Reports.ownerSummary(VisitContext(p, emptyList(), Visit(), v))
+        assertTrue(summary(horse).contains("she looks sound"))
+        assertTrue(summary(horse.copy(sex = "gelding")).contains("he looks sound"))
+        assertTrue(summary(horse.copy(sex = "")).contains("they look sound"))
+        assertEquals(Pronouns.SHE, Pronouns.of(horse.copy(sex = "", breed = "TB mare")))
+    }
+
+    @Test fun dishingOnlyForForelimbs() {
+        val hind = Visit(t = mapOf("trotS|LH" to true))
+        assertFalse("dishing" in gaitFindings(hind, "trotS")); assertTrue("hock wobble" in gaitFindings(hind, "trotS"))
+        assertTrue(gaitFindings(Visit(), "rein").none { it == "dishing" || it == "hock wobble" })
+    }
+
+    @Test fun trendsSplitCirclesByPace() {
+        val all = Demo.visits
+        val lameness = Trends.charts(all, "Laser")[0]
+        val rWalk = lameness.series.first { it.name == "Circle R (walk)" }.values
+        assertEquals(listOf(null, null, 2f, null), rWalk)
+        assertEquals(listOf(true, true, false, false), lameness.marks)
+    }
+}
