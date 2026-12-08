@@ -47,13 +47,20 @@ class BrandStore(context: Context) {
 class PlanStore(context: Context) {
     private val prefs = context.getSharedPreferences("eq_plans_v1", Context.MODE_PRIVATE)
     fun load(): List<String> = prefs.getString("items", null)?.let { s ->
-        try { JSONArray(s).let { a -> (0 until a.length()).map { a.getString(it) } } } catch (e: Exception) { null }
+        try { JSONArray(s).let { a -> (0 until a.length()).map { RENAMED[a.getString(it)] ?: a.getString(it) } } } catch (e: Exception) { null }
     } ?: DEFAULTS
     fun save(items: List<String>) = prefs.edit().putString("items", JSONArray(items).toString()).apply()
 
     companion object {
+        /** Earlier default names, renamed now that how long / how often are set per visit. */
+        private val RENAMED = mapOf("Hand walking 10–15 min daily" to "Hand walk", "Carrot stretches daily" to "Carrot stretches")
+
+        /** Quick picks for how long and how often; any text can also be typed. */
+        val HOW_LONG = listOf("5 min", "10 min", "15 min", "20 min", "30 min", "1 week", "2 weeks")
+        val HOW_OFTEN = listOf("daily", "twice daily", "every other day", "3× a week", "before work", "after work")
+
         val DEFAULTS = listOf(
-            "Hand walking 10–15 min daily", "Carrot stretches daily", "Raised pole work", "In-hand hill work",
+            "Hand walk", "Carrot stretches", "Raised pole work", "In-hand hill work",
             "Lunge walk and trot, both reins", "Light hacking only", "Rest for a few days, then light work",
             "Return to normal work", "Cold hose after work", "Check saddle fit", "Farrier review", "Vet check advised",
         )

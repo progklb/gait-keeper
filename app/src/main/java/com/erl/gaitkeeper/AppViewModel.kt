@@ -265,6 +265,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setConfNotes(t: String) = edit { it.copy(cn = t) }
 
     fun togglePlan(item: String) = edit { v -> v.copy(pl = if (item in v.pl) v.pl - item else v.pl + item) }
+    fun setPlanLong(item: String, t: String) = edit { v -> v.copy(pt = v.pt + (item to t)) }
+    fun setPlanOften(item: String, t: String) = edit { v -> v.copy(po = v.po + (item to t)) }
 
     /** Adds a new item to the library and ticks it for today. */
     fun addPlanItem(text: String) {

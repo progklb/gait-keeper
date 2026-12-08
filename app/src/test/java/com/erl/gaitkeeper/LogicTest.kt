@@ -217,4 +217,13 @@ class LogicTest {
         assertTrue(com.erl.gaitkeeper.logic.Progress.matches(horse, horse.name.uppercase()))
         assertFalse(com.erl.gaitkeeper.logic.Progress.matches(horse, "zzzz"))
     }
+
+    @Test fun planDoseInReportsAndBackup() {
+        val v = Visit(d = "x", pl = listOf("Hand walk", "Check saddle fit"), pt = mapOf("Hand walk" to "10 min"), po = mapOf("Hand walk" to "twice daily"))
+        val ctx = VisitContext(horse, emptyList(), Visit(), v)
+        assertTrue(Reports.clinical(ctx).contains("- Hand walk: 10 min, twice daily\n- Check saddle fit"))
+        assertTrue(Reports.ownerSummary(ctx).contains("• Hand walk: 10 min, twice daily\n• Check saddle fit"))
+        val back = Json.visitFromJson(Json.visitToJson(v))
+        assertEquals(v.pt, back.pt); assertEquals(v.po, back.po)
+    }
 }

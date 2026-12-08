@@ -290,7 +290,7 @@ object Reports {
         if (cur.n.isNotBlank()) out += "- Notes: " + cur.n.trim()
         out += ""
         out += "PLAN"
-        cur.pl.forEach { out += "- $it" }
+        cur.pl.forEach { out += "- " + cur.planLine(it) }
         recheckLabel(cur.rc).takeIf { it.isNotEmpty() }?.let { out += "- Re-check: $it" }
         if (cur.pl.isEmpty() && cur.rc.isBlank()) out += "[Add home exercises and re-check date]"
         out += ""
@@ -521,7 +521,7 @@ object Reports {
         if (cur.pl.isEmpty() && rcl.isEmpty()) out += "What’s next: [add home exercises, rest or work advice and re-check date]"
         else {
             val nx = mutableListOf("What’s next:")
-            cur.pl.forEach { nx += "• $it" }
+            cur.pl.forEach { nx += "• " + cur.planLine(it) }
             if (rcl.isNotEmpty()) nx += "I’d like to see $name again around $rcl."
             out += nx.joinToString("\n")
         }

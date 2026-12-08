@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.dp
 import com.erl.gaitkeeper.AppViewModel
 import com.erl.gaitkeeper.PalpView
@@ -39,6 +40,7 @@ import com.erl.gaitkeeper.R
 import com.erl.gaitkeeper.RomView
 import com.erl.gaitkeeper.data.Cfg
 import com.erl.gaitkeeper.data.recheckLabel
+import com.erl.gaitkeeper.data.PlanStore
 import com.erl.gaitkeeper.logic.extraFindings
 import com.erl.gaitkeeper.logic.gaitFindings
 
@@ -378,6 +380,42 @@ fun RomScreen(vm: AppViewModel) {
     )
 }
 
+/** How long and how often for one ticked plan item: type anything, or tap a quick pick. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlanDose(vm: AppViewModel, item: String) {
+    val cur = vm.cur
+    val gk = LocalGk.current
+    // copper bar on the left, drawn behind (intrinsic sizing can't measure BoxWithConstraints)
+    Row(Modifier.padding(top = 12.dp).drawBehind { drawRect(gk.accent2, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) }) {
+        Column(Modifier.padding(start = 13.dp)) {
+            Text(item, style = MaterialTheme.typography.titleSmall)
+            BoxWithConstraints {
+                val wide = maxWidth >= 600.dp
+                val long: @Composable (Modifier) -> Unit = { m ->
+                    DoseField("How long", cur.pt[item].orEmpty(), PlanStore.HOW_LONG, { vm.setPlanLong(item, it) }, m)
+                }
+                val often: @Composable (Modifier) -> Unit = { m ->
+                    DoseField("How often", cur.po[item].orEmpty(), PlanStore.HOW_OFTEN, { vm.setPlanOften(item, it) }, m)
+                }
+                if (wide) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { long(Modifier.weight(1f)); often(Modifier.weight(1f)) }
+                else Column { long(Modifier); often(Modifier.padding(top = 8.dp)) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DoseField(label: String, value: String, picks: List<String>, onChange: (String) -> Unit, modifier: Modifier) {
+    Column(modifier.padding(top = 6.dp)) {
+        OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) })
+        FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            picks.forEach { p -> Pill(p, value == p, { onChange(if (value == p) "" else p) }, small = true, minWidth = 0) }
+        }
+    }
+}
+
 /** Copper "● was N" marker for a score that differs from the last visit. */
 @Composable
 fun WasNote(was: Int, modifier: Modifier = Modifier) {
@@ -415,7 +453,7 @@ private fun PlanCard(vm: AppViewModel) {
     var newItem by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf(false) }
     SectionCard(
-        "Plan and re-check", "Tap the home exercises and advice for this horse. They go into both reports.",
+        "Plan and re-check", "Tap the home exercises and advice for this horse, then set how long and how often. They go into both reports.",
         trailing = { TextButton({ editing = !editing }) { Text(if (editing) "Done" else "Edit list") } },
     ) {
         if (editing) {
@@ -425,11 +463,12 @@ private fun PlanCard(vm: AppViewModel) {
             Muted("Tap an item to remove it from your list. Past reports are not affected.", Modifier.padding(top = 6.dp))
         } else {
             ChipFlow(vm.planLibrary, { it in cur.pl }, { vm.togglePlan(it) })
+            cur.pl.forEach { item -> PlanDose(vm, item) }
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
             OutlinedTextField(
                 newItem, { newItem = it }, Modifier.weight(1f), singleLine = true,
-                placeholder = { Text("Add your own, e.g. Stretch hamstrings 3× a week") },
+                placeholder = { Text("Add your own, e.g. Hamstring stretches") },
             )
             TextButton({ vm.addPlanItem(newItem); newItem = "" }, enabled = newItem.isNotBlank()) { Text("Add") }
         }

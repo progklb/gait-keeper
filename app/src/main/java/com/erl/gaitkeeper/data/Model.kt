@@ -14,7 +14,8 @@ data class Extra(val l: String = "", val s: Int? = null, val f: Map<String, Bool
  * d = short date, iso = save time, s = scores, t = ticked findings, x = extra limbs,
  * m = modalities, n = treatment notes, cn = conformation notes, pc = circle pace.
  * Added by the Android app (older apps and the web prototype ignore them):
- * pl = plan items picked from the plan library, rc = re-check date (yyyy-MM-dd).
+ * pl = plan items picked from the plan library, rc = re-check date (yyyy-MM-dd),
+ * pt / po = how long / how often for a plan item (keyed by the item's text).
  */
 data class Visit(
     val d: String = "",
@@ -28,7 +29,15 @@ data class Visit(
     val pc: Map<String, String> = emptyMap(),
     val pl: List<String> = emptyList(),
     val rc: String = "",
+    val pt: Map<String, String> = emptyMap(),
+    val po: Map<String, String> = emptyMap(),
 ) {
+    /** A plan item with its dose, e.g. "Hand walk: 10 min, daily". */
+    fun planLine(item: String): String {
+        val dose = listOfNotNull(pt[item]?.trim()?.ifEmpty { null }, po[item]?.trim()?.ifEmpty { null })
+        return if (dose.isEmpty()) item else item + ": " + dose.joinToString(", ")
+    }
+
     fun on(key: String) = t[key] == true
     fun score(key: String) = s[key] ?: 0
 }
@@ -62,11 +71,14 @@ fun recheckLabel(iso: String): String = try {
  * pace. Modalities, notes, extra limbs, plan and re-check date start empty.
  */
 fun carryForward(last: Visit?, today: String): Visit =
-    last?.copy(m = emptyList(), n = "", cn = "", x = emptyMap(), iso = null, d = today, pl = emptyList(), rc = "") ?: Visit(d = today)
+    last?.copy(m = emptyList(), n = "", cn = "", x = emptyMap(), iso = null, d = today, pl = emptyList(), rc = "", pt = emptyMap(), po = emptyMap()) ?: Visit(d = today)
 
 // ---------------------------------------------------------------- JSON (prototype-compatible)
 
 object Json {
+    private fun strMap(o: JSONObject?): Map<String, String> =
+        o?.keys()?.asSequence()?.associateWith { o.optString(it) }?.filterValues { it.isNotBlank() } ?: emptyMap()
+
     const val APP = "equine-physio"
 
     fun visitToJson(v: Visit): JSONObject = JSONObject().apply {
@@ -93,6 +105,8 @@ object Json {
         put("pc", JSONObject().also { o -> v.pc.forEach { (k, p) -> o.put(k, p) } })
         if (v.pl.isNotEmpty()) put("pl", JSONArray(v.pl))
         if (v.rc.isNotBlank()) put("rc", v.rc)
+        if (v.pt.isNotEmpty()) put("pt", JSONObject(v.pt))
+        if (v.po.isNotEmpty()) put("po", JSONObject(v.po))
     }
 
     fun visitFromJson(o: JSONObject): Visit {
@@ -133,6 +147,7 @@ object Json {
             n = o.optString("n", ""), cn = o.optString("cn", ""), pc = pc,
             pl = o.optJSONArray("pl")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
             rc = o.optString("rc", ""),
+            pt = strMap(o.optJSONObject("pt")), po = strMap(o.optJSONObject("po")),
         )
     }
 
