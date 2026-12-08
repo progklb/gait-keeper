@@ -36,6 +36,21 @@ enum class RomView { LATERAL, DORSAL }
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = PatientStore(app.filesDir)
     private val brandStore = BrandStore(app)
+    private val backupPrefs = app.getSharedPreferences("eq_backup_v1", android.content.Context.MODE_PRIVATE)
+
+    /** When a backup was last exported or sent (millis, 0 = never), and how many saves happened since. */
+    var lastBackupAt by mutableStateOf(backupPrefs.getLong("at", 0L)); private set
+    var changesSinceBackup by mutableIntStateOf(backupPrefs.getInt("changes", 0)); private set
+
+    fun markBackedUp() {
+        lastBackupAt = System.currentTimeMillis()
+        changesSinceBackup = 0
+        backupPrefs.edit().putLong("at", lastBackupAt).putInt("changes", 0).apply()
+    }
+
+    /** True when there is unsaved-to-backup work and the last backup is missing or over a week old. */
+    val backupOverdue get() = changesSinceBackup > 0 &&
+        (lastBackupAt == 0L || System.currentTimeMillis() - lastBackupAt > 7L * 24 * 3600 * 1000)
 
     var patients by mutableStateOf<List<Patient>>(emptyList()); private set
     var loaded by mutableStateOf(false); private set
@@ -83,6 +98,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun persist(list: List<Patient>) {
         patients = list
+        changesSinceBackup++
+        backupPrefs.edit().putInt("changes", changesSinceBackup).apply()
         viewModelScope.launch(Dispatchers.IO) { store.saveAll(list) }
     }
 
@@ -168,6 +185,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             persist(patients.map { if (it.id == p.id) updated else it }.let { l -> if (l.any { it.id == p.id }) l else l + updated })
             message = "Saved ${p.name} (visit ${updated.visits.size}). The form is ready for the next patient."
             celebration = Celebrations.pick(p)
+            if (backupOverdue) message += " Don’t forget to export a backup (Patients page)."
         }
         closePatient()
     }
@@ -234,6 +252,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(backupJson().toByteArray()) }
                 }
                 val n = patients.count { !it.demo }
+                markBackedUp()
                 "Backup saved: $n patient${if (n == 1) "" else "s"}. Keep it somewhere safe; it is plain text."
             } catch (e: Exception) {
                 "Could not create the file."

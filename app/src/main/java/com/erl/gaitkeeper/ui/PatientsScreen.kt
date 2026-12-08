@@ -179,6 +179,28 @@ private fun EditPatientDialog(p: Patient, onDismiss: () -> Unit, onSave: (String
     )
 }
 
+@Composable
+private fun BackupStatus(vm: AppViewModel) {
+    val gk = LocalGk.current
+    val at = vm.lastBackupAt
+    val days = if (at == 0L) -1L else (System.currentTimeMillis() - at) / (24L * 3600 * 1000)
+    val whenText = when {
+        days < 0 -> "No backup yet"
+        days == 0L -> "Last backup: today"
+        days == 1L -> "Last backup: yesterday"
+        else -> "Last backup: $days days ago"
+    }
+    val n = vm.changesSinceBackup
+    val extra = if (n > 0) " · $n change${if (n == 1) "" else "s"} since then" else " · up to date"
+    val warn = vm.backupOverdue || (at == 0L && vm.patients.any { !it.demo })
+    Text(
+        whenText + if (at == 0L && n == 0) "" else extra,
+        style = MaterialTheme.typography.labelLarge,
+        color = if (warn) gk.accent2 else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = 10.dp),
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BackupCard(vm: AppViewModel) {
@@ -191,9 +213,10 @@ private fun BackupCard(vm: AppViewModel) {
     }
     SectionCard(
         "Backup & move devices",
-        "Your data lives on this device. Export a backup after each field day and keep it in your cloud folder. " +
-            "To move to a new phone or tablet, export here and import there: patients are merged and the newer copy of each wins.",
+        "Your data lives on this device. Export a backup after each field day and save it to Google Drive or email it to yourself. " +
+            "If the tablet is lost or replaced, install Gait Keeper on the new one and tap Import backup: every patient and visit comes back.",
     ) {
+        BackupStatus(vm)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Button({ exportLauncher.launch(vm.backupFileName()) }) { Text("Export backup") }
             OutlinedButton({
@@ -205,6 +228,7 @@ private fun BackupCard(vm: AppViewModel) {
                     putExtra(Intent.EXTRA_STREAM, uri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }, "Send backup"))
+                vm.markBackedUp()
             }) { Text("Send to device") }
             OutlinedButton({ importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) { Text("Import backup") }
         }
