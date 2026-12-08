@@ -97,6 +97,16 @@ class LogicTest {
         assertTrue(owner(5).contains("Trot in a straight line: overt lameness in the left front leg."))
     }
 
+    @Test fun soundOnlyMentionedWhenImproved() {
+        val v = Visit(d = "x", s = mapOf("walk" to 0, "trotS" to 0))
+        val firstVisit = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
+        assertFalse(firstVisit, firstVisit.lowercase().contains("sound"))
+        val prev = Visit(d = "1 Dec", s = mapOf("walk" to 0, "trotS" to 2))
+        val again = Reports.ownerSummary(VisitContext(horse, listOf(prev), prev, v))
+        assertTrue(again, again.contains("• Now sound: trot in a straight line (improved since last time)."))
+        assertFalse(again.contains("walk"))
+    }
+
     @Test fun ownerPalpationUsesPlainAreas() {
         val v = Visit(d = "x", s = mapOf("p_newreg_L" to 1, "p_shoulder_L" to 2, "p_thor3_R" to 1, "p_lumbar_R" to 3, "p_h_pec_L" to 1, "p_h_add_R" to 2))
         val owner = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
@@ -131,9 +141,9 @@ class LogicTest {
     @Test fun pronounsFollowSex() {
         val v = Visit(d = "x", s = mapOf("trotS" to 0))
         fun summary(p: Patient) = Reports.ownerSummary(VisitContext(p, emptyList(), Visit(), v))
-        assertTrue(summary(horse).contains("she looks sound"))
-        assertTrue(summary(horse.copy(sex = "gelding")).contains("he looks sound"))
-        assertTrue(summary(horse.copy(sex = "")).contains("they look sound"))
+        assertTrue(summary(horse).contains("how she got on"))
+        assertTrue(summary(horse.copy(sex = "gelding")).contains("how he got on"))
+        assertTrue(summary(horse.copy(sex = "")).contains("how they got on"))
         assertEquals(Pronouns.SHE, Pronouns.of(horse.copy(sex = "", breed = "TB mare")))
     }
 

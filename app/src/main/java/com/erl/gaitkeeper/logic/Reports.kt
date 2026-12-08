@@ -342,9 +342,7 @@ object Reports {
 
         val tot = { o: Map<String, Int> -> listOf("walk", "trotS", "lungeL", "lungeR").sumOf { o[it] ?: 0 } }
         val gd = if (first) 0 else tot(c) - tot(p)
-        val anyGait = Cfg.GR.any { g -> (c[g.key] ?: 0) > 0 || cur.x[g.key].orEmpty().any { (it.s ?: 0) > 0 } }
         val lead = when {
-            !anyGait && Cfg.GR.any { c[it.key] != null } -> "Overall ${pr.subj} ${pr.v("looks", "look")} sound on everything I watched."
             gd < 0 -> "Good news first: ${pr.poss} movement is looking better than at the last visit."
             gd > 0 -> "${pr.possCap} movement is a little less comfortable than last time, so we’ll keep a close eye on it."
             first -> ""
@@ -371,7 +369,12 @@ object Reports {
                 if (e.l !in l) l += e.l
             }
             val label = GAIT_NAME[g.key] ?: g.label
-            if (byTerm.isEmpty()) { sound += label.lowercase(); continue }
+            if (byTerm.isEmpty()) {
+                // grade 0 is sound: only worth telling the owner when it was graded higher last visit
+                val before = maxOf(p[g.key] ?: 0, ctx.prev.x[g.key].orEmpty().maxOfOrNull { it.s ?: 0 } ?: 0)
+                if (!first && before > 0) sound += label.lowercase()
+                continue
+            }
             val pace = cur.pc[g.key].orEmpty().let { if (it.isNotEmpty()) " (at $it)" else "" }
             val what = byTerm.entries.joinToString("; ") { (t, l) -> if (l.isEmpty()) "$t, no single leg picked out" else "$t in the ${legs(l)}" }
             val seen = mutableListOf<String>()
@@ -379,7 +382,7 @@ object Reports {
                 cur.x[g.key].orEmpty().flatMap { e -> e.f.filterValues { it }.keys }).forEach { o -> val m = OF[o] ?: o; if (m !in seen) seen += m }
             gait += "• $label$pace: $what" + (if (seen.isNotEmpty()) ", with ${oxford(seen)}" else "") + "."
         }
-        if (sound.isNotEmpty() && gait.isNotEmpty()) gait += "• Sound: ${oxford(sound)}."
+        if (sound.isNotEmpty()) gait += "• Now sound: ${oxford(sound)} (improved since last time)."
         if (gait.isNotEmpty()) out += "How ${pr.subj} ${pr.v("is", "are")} moving:\n" + gait.joinToString("\n")
 
         // ---- muscle bullets, grouped into plain body areas
