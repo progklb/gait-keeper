@@ -110,9 +110,10 @@ object PdfReport {
         if (kind == Kind.CLINICAL && charts != null) {
             sectionHeading("TRENDS", ::ensure, { c!! }, { y }, { y = it })
             charts.forEach { spec ->
-                val ch = cw * 160f / 320f + 46f
+                val chartW = minOf(cw, 380f)
+                val ch = chartW * 160f / 320f + 46f
                 ensure(ch)
-                drawChart(c!!, spec, M, y, cw)
+                drawChart(c!!, spec, M, y, chartW)
                 y += ch
             }
         }

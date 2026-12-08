@@ -9,7 +9,19 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +83,49 @@ fun BodyMap(
     labels: List<MapLabel> = emptyList(),
     lines: List<MapLine> = emptyList(),
 ) {
+    if (maxHeight != Dp.Unspecified) {
+        BodyMapCanvas(image, viewW, viewH, imgX, imgY, imgW, imgH, mirror, markers, onTap, description,
+            modifier.heightIn(max = maxHeight).aspectRatio(viewW / viewH, matchHeightConstraintsFirst = true), labels, lines)
+        return
+    }
+    // Wide (lateral) maps get a zoom on phones, where markers crowd together on the head and neck.
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val phone = maxWidth < 600.dp
+        var zoom by rememberSaveable { mutableStateOf(false) }
+        val w = if (phone && zoom) maxWidth * 1.9f else maxWidth
+        Column {
+            if (phone) {
+                Pill(if (zoom) "Zoom out" else "Zoom in to tap small areas", zoom, { zoom = !zoom },
+                    Modifier.padding(bottom = 6.dp), small = true, onColor = LocalGk.current.accent2)
+            }
+            val scroll = rememberScrollState()
+            // the head is where the small markers are: start there (right-hand end on the Right view)
+            LaunchedEffect(zoom, mirror) {
+                withFrameNanos { }
+                scroll.scrollTo(if (zoom && !mirror) scroll.maxValue else 0)
+            }
+            Box(Modifier.fillMaxWidth().horizontalScroll(scroll)) {
+                BodyMapCanvas(image, viewW, viewH, imgX, imgY, imgW, imgH, mirror, markers, onTap, description,
+                    Modifier.width(w).aspectRatio(viewW / viewH), labels, lines)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BodyMapCanvas(
+    @DrawableRes image: Int,
+    viewW: Float,
+    viewH: Float,
+    imgX: Float, imgY: Float, imgW: Float, imgH: Float,
+    mirror: Boolean,
+    markers: List<MapMarker>,
+    onTap: (String) -> Unit,
+    description: String,
+    sized: Modifier,
+    labels: List<MapLabel>,
+    lines: List<MapLine>,
+) {
     val bmp: ImageBitmap = ImageBitmap.imageResource(image)
     val gk = LocalGk.current
     val textColor = MaterialTheme.colorScheme.onSurface
@@ -83,10 +138,6 @@ fun BodyMap(
     val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
         0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), label = "pulseF",
     )
-
-    val sized = if (maxHeight != Dp.Unspecified)
-        modifier.heightIn(max = maxHeight).aspectRatio(viewW / viewH, matchHeightConstraintsFirst = true)
-    else modifier.fillMaxWidth().aspectRatio(viewW / viewH)
 
     Canvas(
         sized
@@ -132,7 +183,7 @@ fun BodyMap(
             drawText(layout, topLeft = Offset(tx, l.y * sc - layout.size.height * 0.75f))
         }
 
-        val minR = 14.dp.toPx()
+        val minR = 12.dp.toPx()
         markers.forEach { m ->
             val c = Offset(m.x * sc, m.y * sc)
             val r = max(11f * sc, minR)
@@ -144,7 +195,7 @@ fun BodyMap(
                 if (m.selected) selColor else textColor.copy(alpha = 0.8f), radius = r, center = c,
                 style = Stroke(width = if (m.selected) 3.dp.toPx() else 1.2.dp.toPx()),
             )
-            val layout = measurer.measure(m.label, TextStyle(fontSize = with(density) { (r * 0.95f).toSp() }, fontWeight = FontWeight.Bold, color = Color(0xFF15262B)))
+            val layout = measurer.measure(m.label, TextStyle(fontSize = with(density) { (r * 0.95f).toSp() }, fontWeight = FontWeight.Bold, color = textColor))
             drawText(layout, topLeft = Offset(c.x - layout.size.width / 2f, c.y - layout.size.height / 2f))
         }
     }

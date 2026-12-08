@@ -198,10 +198,13 @@ private fun Tabs(vm: AppViewModel) {
         },
     ) {
         Tab.entries.forEach { t ->
+            val enabled = t == Tab.PATIENTS || vm.patient != null
             Tab(
                 selected = vm.tab == t, onClick = { vm.tab = t },
-                enabled = t == Tab.PATIENTS || vm.patient != null,
+                enabled = enabled,
                 text = { Text(t.label) },
+                selectedContentColor = MaterialTheme.colorScheme.primary,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.85f else 0.35f),
             )
         }
     }

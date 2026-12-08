@@ -49,8 +49,9 @@ object Trends {
             ),
             ChartSpec(
                 "Cervical flexion (1 shoulder · 2 girth · 3 flank)", 1, 3, labels, listOf(
-                    series("Left", SeriesColor.PRIMARY) { a(it, "cervL") },
-                    series("Right", SeriesColor.SECONDARY) { a(it, "cervR") },
+                    // 0 means "not scored" on this 1-3 scale, so leave a gap instead of a dip below the axis
+                    series("Left", SeriesColor.PRIMARY) { it.s["cervL"]?.takeIf { v -> v > 0 }?.toFloat() },
+                    series("Right", SeriesColor.SECONDARY) { it.s["cervR"]?.takeIf { v -> v > 0 }?.toFloat() },
                 ), marks,
             ),
         )

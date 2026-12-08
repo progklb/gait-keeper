@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -103,7 +104,7 @@ fun Pill(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val bg by animateColorAsState(if (selected) onColor else MaterialTheme.colorScheme.surface, label = "pillBg")
-    val fg by animateColorAsState(if (selected) Color.White else MaterialTheme.colorScheme.onSurface, label = "pillFg")
+    val fg by animateColorAsState(if (selected) (if (onColor.luminance() > 0.45f) Color(0xFF10232A) else Color.White) else MaterialTheme.colorScheme.onSurface, label = "pillFg")
     val scale by animateFloatAsState(
         when { pressed -> 0.9f; selected -> 1.04f; else -> 1f },
         spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "pillScale",

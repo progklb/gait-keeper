@@ -75,7 +75,7 @@ private val LightScheme = lightColorScheme(
     background = Erl.Sand, onBackground = Color(0xFF15262B),
     surface = Color.White, onSurface = Color(0xFF15262B),
     surfaceVariant = Color(0xFFEFEBE3), onSurfaceVariant = Color(0xFF4E5C5F),
-    outline = Color(0xFFCFCabe), outlineVariant = Color(0xFFE2DED4),
+    outline = Color(0xFFCFCABE), outlineVariant = Color(0xFFE2DED4),
 )
 
 private val DarkScheme = darkColorScheme(

@@ -65,7 +65,7 @@ fun PatientsScreen(vm: AppViewModel) {
                 Column(Modifier.weight(1f)) { NewPatient(vm); BackupCard(vm) }
             }
         } else {
-            Column { NewPatient(vm); SavedPatients(vm); BackupCard(vm) }
+            Column { SavedPatients(vm); NewPatient(vm); BackupCard(vm) }
         }
     }
 }

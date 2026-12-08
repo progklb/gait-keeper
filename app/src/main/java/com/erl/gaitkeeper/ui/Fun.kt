@@ -151,5 +151,3 @@ fun rememberSheen(): Float {
     return v
 }
 
-@Suppress("unused")
-private val labelStyle = TextStyle(fontWeight = FontWeight.Bold)
