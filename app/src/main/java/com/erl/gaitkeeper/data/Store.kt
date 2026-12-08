@@ -68,6 +68,7 @@ class PlanStore(context: Context) {
             "Raised pole work" to "Raised walk poles",
             "Lunge walk and trot, both reins" to "Long line",
             "Rest for a few days, then light work" to "Rest",
+            "Cold hose after work" to "Cold hose",
         )
 
         /** Quick picks for how long and how often; any text can also be typed. */
@@ -88,7 +89,7 @@ class PlanStore(context: Context) {
         val DEFAULTS = listOf(
             "Hand walk", "Carrot stretches", "Raised walk poles", "Tummy lift", "Shoulder circles", "Hind leg circles", "In-hand hill work",
             "Long line", "Light hacking only", "Rest",
-            "Return to normal work", "Cold hose after work", "Check saddle fit", "Farrier review", "Vet check advised",
+            "Return to normal work", "Cold hose", "Check saddle fit", "Farrier review", "Vet check advised",
         )
     }
 }
