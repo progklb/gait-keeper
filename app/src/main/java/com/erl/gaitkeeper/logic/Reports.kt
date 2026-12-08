@@ -113,7 +113,65 @@ object Reports {
         fun tagged(list: List<String>, k: String) = list.filter { cur.on("$k|$it") }.let { if (it.isEmpty()) "" else " [${it.joinToString(", ")}]" }
 
         out += "PHYSIOTHERAPY REPORT – ${ctx.patient?.name.orEmpty()}, ${cur.d}\n"
-        out += "Gait graded /5; palpation and mobilisation /3" + (if (first) "." else "; (was n) = last visit.")
+        out += "Grading scales are listed at the end of this report" + (if (first) "." else "; (was …) = score at the last visit.")
+
+        /** Lower-case a label for mid-sentence use, keeping acronyms and vertebra codes (TMJ, C3-4). */
+        fun lcl(label: String) = label.split(" ").joinToString(" ") { w -> if (w.any { it.isDigit() } || (w.length > 1 && w == w.uppercase())) w else w.lowercase() }
+
+        /**
+         * One finding for a left/right pair: "Bilateral caudal trapezius reactivity L>R (2/3, 1/3)",
+         * "Left gluteals reactivity 1/3", with findings tags and the change since last visit.
+         */
+        fun pairFinding(label: String, term: String, lk: String, rk: String, tags: List<String>, leftName: String = "Left", rightName: String = "Right"): String? {
+            val l = c[lk] ?: 0; val r = c[rk] ?: 0
+            val tl = tags.filter { cur.on("$lk|$it") }; val tr = tags.filter { cur.on("$rk|$it") }
+            if (l == 0 && r == 0 && tl.isEmpty() && tr.isEmpty()) return null
+            val name = lcl(label)
+            val core = when {
+                l > 0 && r > 0 -> "Bilateral $name $term" + when {
+                    l == r -> " ($l/3)"
+                    l > r -> " L>R ($l/3, $r/3)"
+                    else -> " R>L ($r/3, $l/3)"
+                }
+                l > 0 -> "$leftName $name $term $l/3"
+                r > 0 -> "$rightName $name $term $r/3"
+                tl.isNotEmpty() && tr.isNotEmpty() -> "Bilateral $name"
+                tl.isNotEmpty() -> "$leftName $name"
+                else -> "$rightName $name"
+            }
+            val pl = p[lk] ?: 0; val pr = p[rk] ?: 0
+            val chg = if (!first && (pl != l || pr != r)) " (was L$pl R$pr)" else ""
+            val tg = when {
+                tl.isEmpty() && tr.isEmpty() -> ""
+                tl == tr -> " [${tl.joinToString(", ")}]"
+                else -> " [" + listOfNotNull(
+                    tl.takeIf { it.isNotEmpty() }?.let { "L: ${it.joinToString(", ")}" },
+                    tr.takeIf { it.isNotEmpty() }?.let { "R: ${it.joinToString(", ")}" },
+                ).joinToString("; ") + "]"
+            }
+            return core + chg + tg
+        }
+        fun centreFinding(label: String, term: String, k: String, tags: List<String>): String? {
+            val v = c[k] ?: 0
+            val t = tags.filter { cur.on("$k|$it") }
+            if (v == 0 && t.isEmpty()) return null
+            return "$label" + (if (v > 0) " $term $v/3" else "") + was(k, v) + if (t.isNotEmpty()) " [${t.joinToString(", ")}]" else ""
+        }
+        // every palpation finding, grouped as the report lists them; the Int is the highest score
+        fun lateralF() = Cfg.REG.mapNotNull { r -> pairFinding(r.label, "reactivity", "p_${r.key}_L", "p_${r.key}_R", Cfg.TAGS)?.let { it to maxOf(c["p_${r.key}_L"] ?: 0, c["p_${r.key}_R"] ?: 0) } }
+        fun dorsalF() = Cfg.EPAX.mapNotNull { r ->
+            val tags = r.tags ?: Cfg.DTAGS
+            val f = if (r.bilateral) pairFinding(r.long, "reduced mobility", "p_e_${r.id}_L", "p_e_${r.id}_R", tags)
+            else centreFinding(r.long, "reduced mobility", "p_e_${r.id}_C", tags)
+            f?.let { it to r.sides.maxOf { sd -> c["p_e_${r.id}_$sd"] ?: 0 } }
+        }
+        fun ventralF() = Cfg.HYP.mapNotNull { r -> pairFinding(r.long, "reactivity", "p_h_${r.id}_L", "p_h_${r.id}_R", Cfg.TAGS)?.let { it to maxOf(c["p_h_${r.id}_L"] ?: 0, c["p_h_${r.id}_R"] ?: 0) } }
+        fun tendonF() = listOf("F" to "fore", "H" to "hind").flatMap { (end, word) ->
+            Cfg.TS.mapNotNull { s ->
+                pairFinding("$word ${s.key}", "pain on palpation", "p_t_L${end}_${s.key}", "p_t_R${end}_${s.key}", Cfg.TTAGS)
+                    ?.let { it to maxOf(c["p_t_L${end}_${s.key}"] ?: 0, c["p_t_R${end}_${s.key}"] ?: 0) }
+            }
+        }
 
         // ---- key findings
         val key = mutableListOf<String>()
@@ -129,10 +187,10 @@ object Reports {
             key += "- ${g.label}: $sv/5" + (if (limbs.isNotEmpty()) " ${limbs.joinToString("/")}" else "") +
                 (pattern(cur, g.key)?.let { " (${it.cls} ${it.term})" } ?: "") + "."
         }
-        val sorePalp = palpationAreas().mapNotNull { (k, label) -> (c[k] ?: 0).takeIf { it >= 2 }?.let { "$label $it/3" } }
-        if (sorePalp.isNotEmpty()) key += "- Palpation ≥2/3: ${sorePalp.joinToString(", ")}."
-        val tendons = Cfg.LIMBS.flatMap { l -> Cfg.TS.mapNotNull { s -> (c["p_t_${l.key}_${s.key}"] ?: 0).takeIf { it >= 1 }?.let { "${l.key} ${s.key} $it/3" } } }
-        if (tendons.isNotEmpty()) key += "- Tendon/ligament pain: ${tendons.joinToString(", ")}."
+        val sorePalp = (lateralF() + ventralF() + dorsalF()).filter { it.second >= 2 }.map { it.first.substringBefore(" [") }
+        if (sorePalp.isNotEmpty()) key += "- Palpation (2/3 or more): ${sorePalp.joinToString("; ")}."
+        val tendons = tendonF().filter { it.second >= 1 }.map { it.first.substringBefore(" [") }
+        if (tendons.isNotEmpty()) key += "- Tendon/ligament: ${tendons.joinToString("; ")}."
         out += ""
         out += "KEY FINDINGS"
         out += if (key.isEmpty()) listOf("- No significant findings.") else key
@@ -172,35 +230,9 @@ object Reports {
         out += ""
         out += "PALPATION"
         var any = false
-        for (sd in listOf("L", "R")) {
-            val items = Cfg.REG.mapNotNull { r ->
-                val k = "p_${r.key}_$sd"
-                val v = c[k] ?: 0
-                val t = tagged(Cfg.TAGS, k)
-                if (v == 0 && t.isEmpty()) null else "${r.label} $v/3${was(k, v)}$t"
-            }
-            if (items.isNotEmpty()) { any = true; out += "- ${Cfg.sideName(sd)} side: ${items.joinToString("; ")}." }
+        listOf("Lateral" to lateralF(), "Dorsal" to dorsalF(), "Ventral" to ventralF(), "Tendons / ligaments" to tendonF()).forEach { (group, list) ->
+            if (list.isNotEmpty()) { any = true; out += "- $group: ${list.joinToString("; ") { it.first }}." }
         }
-        val spinal = (Cfg.EPAX.map { Triple("p_e_${it.id}_", it, it.tags ?: Cfg.DTAGS) } + Cfg.HYP.map { Triple("p_h_${it.id}_", it, Cfg.TAGS) })
-            .flatMap { (pre, r, tags) ->
-                r.sides.mapNotNull { sd ->
-                    val k = pre + sd
-                    val v = c[k] ?: 0
-                    val t = tagged(tags, k)
-                    if (v == 0 && t.isEmpty()) null
-                    else "${if (sd == "C") r.long else Cfg.sideName(sd) + " " + r.long} $v/3${was(k, v)}$t"
-                }
-            }
-        if (spinal.isNotEmpty()) { any = true; out += "- Dorsal / ventral: ${spinal.joinToString("; ")}." }
-        val tend = Cfg.LIMBS.flatMap { l ->
-            Cfg.TS.mapNotNull { s ->
-                val k = "p_t_${l.key}_${s.key}"
-                val v = c[k] ?: 0
-                val t = tagged(Cfg.TTAGS, k)
-                if (v == 0 && t.isEmpty()) null else "${l.key} ${s.key} $v/3${was(k, v)}$t"
-            }
-        }
-        if (tend.isNotEmpty()) { any = true; out += "- Tendons / ligaments: ${tend.joinToString("; ")}." }
         if (!any) out += "- No findings."
 
         // ---- range of motion
@@ -213,14 +245,25 @@ object Reports {
             rom += "- Cervical flexion, nose reaches: left ${cl ?: "n/a"}, right ${cr ?: "n/a"}" +
                 (if (!first && (pl != cl || pr != cr)) " (was left ${pl ?: "n/a"}, right ${pr ?: "n/a"})" else "") + "."
         }
-        val joints = Cfg.JOINTS.mapNotNull { j ->
+        Cfg.JOINTS.forEach { j ->
             val a = c[j.key + "L"] ?: 0
             val b = c[j.key + "R"] ?: 0
             val e = listOf("L", "R").flatMap { x -> Cfg.ENDF.filter { cur.on("${j.key}$x|$it") }.map { "$x $it" } }
-            if (a == 0 && b == 0 && e.isEmpty()) null
-            else "${j.label} L$a R$b" + if (e.isNotEmpty()) " [end-feel ${e.joinToString(", ")}]" else ""
+            if (a == 0 && b == 0 && e.isEmpty()) return@forEach
+            val core = when {
+                a > 0 && b > 0 -> "${j.label} reduced range bilaterally" + when {
+                    a == b -> " ($a/3)"
+                    a > b -> " L>R ($a/3, $b/3)"
+                    else -> " R>L ($b/3, $a/3)"
+                }
+                a > 0 -> "Left ${lcl(j.label)} reduced range $a/3"
+                b > 0 -> "Right ${lcl(j.label)} reduced range $b/3"
+                else -> j.label
+            }
+            val pa = p[j.key + "L"] ?: 0; val pb = p[j.key + "R"] ?: 0
+            rom += "- $core" + (if (!first && (pa != a || pb != b)) " (was L$pa R$pb)" else "") +
+                (if (e.isNotEmpty()) " [end-feel ${e.joinToString(", ")}]" else "") + "."
         }
-        if (joints.isNotEmpty()) rom += "- Mobilisation response: ${joints.joinToString("; ")}."
         out += if (rom.isEmpty()) listOf("- Nothing of note.") else rom
 
         // ---- conformation
@@ -245,6 +288,15 @@ object Reports {
         out += ""
         out += "PLAN"
         out += "[Add home exercises and re-check date]"
+        out += ""
+        out += "GRADING SCALES"
+        out += "- Gait (AAEP 0–5): 0 sound; 1 hard to see, not consistent; 2 hard to see at walk or straight-line trot, consistent under some conditions; 3 consistent at trot; 4 obvious at walk; 5 minimal weight bearing or unable to move."
+        out += "- Palpation reactivity, lateral and ventral (0–3): 0 none; 1 mild; 2 moderate; 3 marked."
+        out += "- Dorsal spinal mobilisation (0–3): 0 moves freely; 1 mild; 2 moderate; 3 marked resistance or pain."
+        out += "- Tendon / ligament pain on palpation (0–3): 0 none; 1 mild; 2 moderate; 3 marked."
+        out += "- Joint mobilisation, reduced range (0–3): 0 full range; 1 mild; 2 moderate; 3 marked."
+        out += "- Cervical lateral flexion: how far the nose reaches (shoulder, girth or flank)."
+        out += "- L>R / R>L: the worse side first, scores given in that order."
         return out.joinToString("\n")
     }
 

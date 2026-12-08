@@ -119,15 +119,19 @@ object PdfReport {
             mapDrawn = true
         }
 
+        val small = tp(9f, color = grey)
+        var section = ""
         lines.forEach { l ->
             val s = l.trim()
             when {
                 s.isEmpty() -> y += 6f
                 heading.matches(s) -> {
+                    section = s
                     sectionHeading(s, ::ensure, { c!! }, { y }, { y = it })
                     if (!mapDrawn && kind == Kind.CLINICAL && s == "PALPATION") maps(false)
                 }
                 s.endsWith(":") && s.length < 60 -> para(l, tp(11f, true), 1f)
+                section == "GRADING SCALES" -> para(l, small, 1f)
                 else -> para(l, body)
             }
         }

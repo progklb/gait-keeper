@@ -107,6 +107,21 @@ class LogicTest {
         assertFalse(again.contains("walk"))
     }
 
+    @Test fun clinicalBilateralWording() {
+        val v = Visit(d = "x", s = mapOf(
+            "p_thoracic_L" to 2, "p_thoracic_R" to 1, "p_gluteal_L" to 1, "p_lumbar_L" to 2, "p_lumbar_R" to 2,
+            "hockL" to 2, "hockR" to 2, "fetFL" to 1, "fetFR" to 3, "stifleL" to 1,
+        ))
+        val r = Reports.clinical(VisitContext(horse, emptyList(), Visit(), v))
+        assertTrue(r, r.contains("Bilateral caudal trapezius reactivity L>R (2/3, 1/3)"))
+        assertTrue(r, r.contains("Bilateral lumbar epaxials reactivity (2/3)"))
+        assertTrue(r, r.contains("Left gluteals reactivity 1/3"))
+        assertTrue(r, r.contains("Hock reduced range bilaterally (2/3)"))
+        assertTrue(r, r.contains("Fetlock – fore reduced range bilaterally R>L (3/3, 1/3)"))
+        assertTrue(r, r.contains("Left stifle reduced range 1/3"))
+        assertTrue(r, r.contains("GRADING SCALES"))
+    }
+
     @Test fun ownerJointWording() {
         val v = Visit(d = "x", s = mapOf("hockL" to 1, "hockR" to 3, "stifleL" to 2, "stifleR" to 2, "carpusR" to 3))
         val owner = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
