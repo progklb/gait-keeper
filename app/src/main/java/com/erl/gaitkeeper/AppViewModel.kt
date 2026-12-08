@@ -16,6 +16,7 @@ import com.erl.gaitkeeper.data.Extra
 import com.erl.gaitkeeper.data.Json
 import com.erl.gaitkeeper.data.Patient
 import com.erl.gaitkeeper.data.PatientStore
+import com.erl.gaitkeeper.data.PlanStore
 import com.erl.gaitkeeper.data.Visit
 import com.erl.gaitkeeper.data.carryForward
 import com.erl.gaitkeeper.data.mergePatients
@@ -37,6 +38,10 @@ enum class RomView { LATERAL, DORSAL }
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = PatientStore(app.filesDir)
     private val brandStore = BrandStore(app)
+    private val planStore = PlanStore(app)
+
+    /** Ready-made plan items (home exercises and advice) that can be ticked into today's plan. */
+    var planLibrary by mutableStateOf(planStore.load()); private set
     private val backupPrefs = app.getSharedPreferences("eq_backup_v1", android.content.Context.MODE_PRIVATE)
 
     /** When a backup was last exported or sent (millis, 0 = never), and how many saves happened since. */
@@ -245,6 +250,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleModality(m: String) = edit { v -> v.copy(m = if (m in v.m) v.m - m else v.m + m) }
     fun setTreatmentNotes(t: String) = edit { it.copy(n = t) }
     fun setConfNotes(t: String) = edit { it.copy(cn = t) }
+
+    fun togglePlan(item: String) = edit { v -> v.copy(pl = if (item in v.pl) v.pl - item else v.pl + item) }
+
+    /** Adds a new item to the library and ticks it for today. */
+    fun addPlanItem(text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        if (planLibrary.none { it.equals(t, true) }) {
+            planLibrary = planLibrary + t
+            planStore.save(planLibrary)
+        }
+        val item = planLibrary.first { it.equals(t, true) }
+        if (item !in cur.pl) togglePlan(item)
+    }
+
+    fun removePlanItem(item: String) {
+        planLibrary = planLibrary - item
+        planStore.save(planLibrary)
+    }
+
+    /** Re-check in [weeks] weeks from today; 0 clears it. */
+    fun setRecheckWeeks(weeks: Int) = edit { v ->
+        v.copy(rc = if (weeks <= 0) "" else java.time.LocalDate.now().plusWeeks(weeks.toLong()).toString())
+    }
 
     // ------------------------------------------------------------ branding
 

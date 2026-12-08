@@ -26,6 +26,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -34,6 +38,7 @@ import com.erl.gaitkeeper.PalpView
 import com.erl.gaitkeeper.R
 import com.erl.gaitkeeper.RomView
 import com.erl.gaitkeeper.data.Cfg
+import com.erl.gaitkeeper.data.recheckLabel
 import com.erl.gaitkeeper.logic.extraFindings
 import com.erl.gaitkeeper.logic.gaitFindings
 
@@ -383,5 +388,46 @@ fun TreatmentScreen(vm: AppViewModel) {
             NoteBanner("${cur.m.size} modalit${if (cur.m.size == 1) "y" else "ies"} ticked: ${cur.m.joinToString(", ")}", Modifier.padding(top = 10.dp))
         }
         Muted("Ticked modalities feed the Trends tab, the clinical report and the owner summary. Notes appear in the clinical report only.", Modifier.padding(top = 8.dp))
+    }
+    PlanCard(vm)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlanCard(vm: AppViewModel) {
+    val cur = vm.cur
+    var newItem by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf(false) }
+    SectionCard(
+        "Plan and re-check", "Tap the home exercises and advice for this horse. They go into both reports.",
+        trailing = { TextButton({ editing = !editing }) { Text(if (editing) "Done" else "Edit list") } },
+    ) {
+        if (editing) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                vm.planLibrary.forEach { p -> Pill("✕  $p", false, { vm.removePlanItem(p) }, small = true, minWidth = 0) }
+            }
+            Muted("Tap an item to remove it from your list. Past reports are not affected.", Modifier.padding(top = 6.dp))
+        } else {
+            ChipFlow(vm.planLibrary, { it in cur.pl }, { vm.togglePlan(it) })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+            OutlinedTextField(
+                newItem, { newItem = it }, Modifier.weight(1f), singleLine = true,
+                placeholder = { Text("Add your own, e.g. Stretch hamstrings 3× a week") },
+            )
+            TextButton({ vm.addPlanItem(newItem); newItem = "" }, enabled = newItem.isNotBlank()) { Text("Add") }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("Re-check in", style = MaterialTheme.typography.labelLarge)
+        val weeksNow = cur.rc.takeIf { it.isNotBlank() }?.let {
+            runCatching { java.time.temporal.ChronoUnit.WEEKS.between(java.time.LocalDate.now(), java.time.LocalDate.parse(it)).toInt() }.getOrNull()
+        }
+        FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(1, 2, 3, 4, 6, 8).forEach { w ->
+                Pill(if (w == 1) "1 week" else "$w weeks", weeksNow == w, { vm.setRecheckWeeks(if (weeksNow == w) 0 else w) })
+            }
+        }
+        val label = recheckLabel(cur.rc)
+        Muted(if (label.isEmpty()) "No re-check date set." else "Re-check on $label. The horse will show on the Patients page when it’s due.", Modifier.padding(top = 8.dp))
     }
 }

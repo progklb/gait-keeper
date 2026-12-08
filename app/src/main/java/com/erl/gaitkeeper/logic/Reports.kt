@@ -3,6 +3,7 @@ package com.erl.gaitkeeper.logic
 import com.erl.gaitkeeper.data.Cfg
 import com.erl.gaitkeeper.data.Patient
 import com.erl.gaitkeeper.data.Visit
+import com.erl.gaitkeeper.data.recheckLabel
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -289,7 +290,9 @@ object Reports {
         if (cur.n.isNotBlank()) out += "- Notes: " + cur.n.trim()
         out += ""
         out += "PLAN"
-        out += "[Add home exercises and re-check date]"
+        cur.pl.forEach { out += "- $it" }
+        recheckLabel(cur.rc).takeIf { it.isNotEmpty() }?.let { out += "- Re-check: $it" }
+        if (cur.pl.isEmpty() && cur.rc.isBlank()) out += "[Add home exercises and re-check date]"
         out += ""
         out += "GRADING SCALES"
         out += "- Gait (AAEP 0–5): 0 sound; 1 hard to see, not consistent; 2 hard to see at walk or straight-line trot, consistent under some conditions; 3 consistent at trot; 4 obvious at walk; 5 minimal weight bearing or unable to move."
@@ -514,7 +517,14 @@ object Reports {
             out += "For treatment today I used ${if (mm.size > 1) mm.dropLast(1).joinToString(", ") + " and " + mm.last() else mm[0]}."
         }
 
-        out += "What’s next: [add home exercises, rest or work advice and re-check date]"
+        val rcl = recheckLabel(cur.rc)
+        if (cur.pl.isEmpty() && rcl.isEmpty()) out += "What’s next: [add home exercises, rest or work advice and re-check date]"
+        else {
+            val nx = mutableListOf("What’s next:")
+            cur.pl.forEach { nx += "• $it" }
+            if (rcl.isNotEmpty()) nx += "I’d like to see $name again around $rcl."
+            out += nx.joinToString("\n")
+        }
         out += "Any questions at all, just give me a shout."
         return out.joinToString("\n\n")
     }

@@ -13,6 +13,8 @@ data class Extra(val l: String = "", val s: Int? = null, val f: Map<String, Bool
  * One visit. Field names follow the prototype's storage contract:
  * d = short date, iso = save time, s = scores, t = ticked findings, x = extra limbs,
  * m = modalities, n = treatment notes, cn = conformation notes, pc = circle pace.
+ * Added by the Android app (older apps and the web prototype ignore them):
+ * pl = plan items picked from the plan library, rc = re-check date (yyyy-MM-dd).
  */
 data class Visit(
     val d: String = "",
@@ -24,6 +26,8 @@ data class Visit(
     val n: String = "",
     val cn: String = "",
     val pc: Map<String, String> = emptyMap(),
+    val pl: List<String> = emptyList(),
+    val rc: String = "",
 ) {
     fun on(key: String) = t[key] == true
     fun score(key: String) = s[key] ?: 0
@@ -48,12 +52,17 @@ data class Patient(
 fun todayShort(date: LocalDate = LocalDate.now()): String =
     date.format(DateTimeFormatter.ofPattern("d MMM", Locale.UK)).replace("Sept", "Sep")
 
+/** A re-check date (yyyy-MM-dd) written for people, e.g. "Tue 12 Jan". Blank if unreadable. */
+fun recheckLabel(iso: String): String = try {
+    LocalDate.parse(iso).format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)).replace("Sept", "Sep")
+} catch (e: Exception) { "" }
+
 /**
  * Carry-forward rule: a new visit copies the last saved visit's scores, findings and circle
- * pace. Modalities, treatment notes, conformation notes and extra limbs start empty.
+ * pace. Modalities, notes, extra limbs, plan and re-check date start empty.
  */
 fun carryForward(last: Visit?, today: String): Visit =
-    last?.copy(m = emptyList(), n = "", cn = "", x = emptyMap(), iso = null, d = today) ?: Visit(d = today)
+    last?.copy(m = emptyList(), n = "", cn = "", x = emptyMap(), iso = null, d = today, pl = emptyList(), rc = "") ?: Visit(d = today)
 
 // ---------------------------------------------------------------- JSON (prototype-compatible)
 
@@ -82,6 +91,8 @@ object Json {
         put("n", v.n)
         put("cn", v.cn)
         put("pc", JSONObject().also { o -> v.pc.forEach { (k, p) -> o.put(k, p) } })
+        if (v.pl.isNotEmpty()) put("pl", JSONArray(v.pl))
+        if (v.rc.isNotBlank()) put("rc", v.rc)
     }
 
     fun visitFromJson(o: JSONObject): Visit {
@@ -120,6 +131,8 @@ object Json {
             iso = if (o.has("iso") && !o.isNull("iso")) o.optString("iso") else null,
             s = s, t = t, x = x, m = m,
             n = o.optString("n", ""), cn = o.optString("cn", ""), pc = pc,
+            pl = o.optJSONArray("pl")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
+            rc = o.optString("rc", ""),
         )
     }
 

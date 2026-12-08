@@ -188,4 +188,19 @@ class LogicTest {
         assertEquals(listOf(null, null, 2f, null), rWalk)
         assertEquals(listOf(true, true, false, false), lameness.marks)
     }
+
+    @Test fun planAndRecheckInReportsAndBackup() {
+        val v = Visit(d = "x", pl = listOf("Carrot stretches daily", "Raised pole work"), rc = "2027-01-12")
+        val ctx = VisitContext(horse, emptyList(), Visit(), v)
+        val clin = Reports.clinical(ctx)
+        assertTrue(clin, clin.contains("- Carrot stretches daily\n- Raised pole work\n- Re-check: Tue 12 Jan"))
+        assertFalse(clin.contains("[Add home exercises"))
+        val own = Reports.ownerSummary(ctx)
+        assertTrue(own, own.contains("What’s next:\n• Carrot stretches daily\n• Raised pole work\nI’d like to see ${horse.name} again around Tue 12 Jan."))
+        val back = Json.visitFromJson(Json.visitToJson(v))
+        assertEquals(v.pl, back.pl); assertEquals(v.rc, back.rc)
+        val next = carryForward(v, "y")!!
+        assertTrue(next.pl.isEmpty() && next.rc.isEmpty())
+        assertFalse(Json.visitToJson(Visit()).has("pl"))
+    }
 }

@@ -40,6 +40,26 @@ class BrandStore(context: Context) {
     fun save(b: Brand) = prefs.edit().putString("n", b.name).putString("c", b.contact).apply()
 }
 
+/**
+ * The plan library: ready-made home exercises and advice that can be ticked into a visit's plan.
+ * Starts with common items; the user can add their own or remove any. Kept on this device.
+ */
+class PlanStore(context: Context) {
+    private val prefs = context.getSharedPreferences("eq_plans_v1", Context.MODE_PRIVATE)
+    fun load(): List<String> = prefs.getString("items", null)?.let { s ->
+        try { JSONArray(s).let { a -> (0 until a.length()).map { a.getString(it) } } } catch (e: Exception) { null }
+    } ?: DEFAULTS
+    fun save(items: List<String>) = prefs.edit().putString("items", JSONArray(items).toString()).apply()
+
+    companion object {
+        val DEFAULTS = listOf(
+            "Hand walking 10–15 min daily", "Carrot stretches daily", "Raised pole work", "In-hand hill work",
+            "Lunge walk and trot, both reins", "Light hacking only", "Rest for a few days, then light work",
+            "Return to normal work", "Cold hose after work", "Check saddle fit", "Farrier review", "Vet check advised",
+        )
+    }
+}
+
 /** "Bella", the prototype's demo patient with four invented visits. Never stored. */
 object Demo {
     private fun mk(a: IntArray, d: String, m: List<String>, pc: Map<String, String>): Visit {
