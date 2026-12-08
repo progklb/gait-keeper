@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.erl.gaitkeeper.data.Brand
+import com.erl.gaitkeeper.data.Cfg
 import com.erl.gaitkeeper.data.BrandStore
 import com.erl.gaitkeeper.data.Demo
 import com.erl.gaitkeeper.data.Extra
@@ -199,12 +200,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Tap a score: set it, or clear it if it is already set (as in the prototype). */
     fun toggleScore(key: String, value: Int) = edit { v ->
-        v.copy(s = if (v.s[key] == value) v.s - key else v.s + (key to value))
+        // gait grades above 0 need a limb picked first
+        if (value > 0 && gaitKeys.contains(key) && Cfg.LIMB_KEYS.none { v.on("$key|$it") }) v
+        else v.copy(s = if (v.s[key] == value) v.s - key else v.s + (key to value))
     }
+
+    private val gaitKeys = Cfg.GR.map { it.key }.toSet()
 
     fun setScore(key: String, value: Int) = edit { v -> v.copy(s = v.s + (key to value)) }
 
-    fun toggleTag(key: String) = edit { v -> v.copy(t = v.t + (key to !v.on(key))) }
+    fun toggleTag(key: String) = edit { v ->
+        val nv = v.copy(t = v.t + (key to !v.on(key)))
+        // un-picking the last limb on a gait row clears a 1–5 grade that no longer has a limb
+        val row = key.substringBefore("|")
+        if (row in gaitKeys && key.substringAfter("|") in Cfg.LIMB_KEYS &&
+            Cfg.LIMB_KEYS.none { nv.on("$row|$it") } && (nv.s[row] ?: 0) > 0
+        ) nv.copy(s = nv.s - row) else nv
+    }
 
     fun setTag(key: String, on: Boolean) = edit { v -> v.copy(t = v.t + (key to on)) }
 
@@ -220,8 +232,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         v.copy(x = v.x + (key to list))
     }
 
-    fun setExtraLimb(key: String, i: Int, limb: String) = editExtra(key, i) { it.copy(l = if (it.l == limb) "" else limb) }
-    fun setExtraScore(key: String, i: Int, s: Int) = editExtra(key, i) { it.copy(s = s) }
+    fun setExtraLimb(key: String, i: Int, limb: String) = editExtra(key, i) {
+        val l = if (it.l == limb) "" else limb
+        it.copy(l = l, s = if (l.isEmpty() && (it.s ?: 0) > 0) null else it.s)
+    }
+    fun setExtraScore(key: String, i: Int, s: Int) = editExtra(key, i) { if (s > 0 && it.l.isEmpty()) it else it.copy(s = s) }
     fun toggleExtraFinding(key: String, i: Int, f: String) = editExtra(key, i) { it.copy(f = it.f + (f to (it.f[f] != true))) }
     fun removeExtra(key: String, i: Int) = edit { v ->
         v.copy(x = v.x + (key to v.x[key].orEmpty().filterIndexed { j, _ -> j != i }))

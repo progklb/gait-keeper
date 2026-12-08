@@ -62,17 +62,19 @@ fun GaitScreen(vm: AppViewModel) {
     SectionCard("Gait – AAEP lameness 0–5", "Score each condition; circle direction is built into the row.") {
         Cfg.GR.forEachIndexed { idx, g ->
             if (idx > 0) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = gk.line)
+            val hasLimb = Cfg.LIMB_KEYS.any { cur.on("${g.key}|$it") }
+            val gradeOk: (Int) -> Boolean = { it == 0 || hasLimb }
             BoxWithConstraints {
                 val wide = maxWidth >= 560.dp
                 if (wide) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(g.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.width(190.dp))
-                        ScoreRow(cur.s[g.key], 5, { vm.toggleScore(g.key, it) })
+                        ScoreRow(cur.s[g.key], 5, { vm.toggleScore(g.key, it) }, isEnabled = gradeOk)
                     }
                 } else {
                     Column {
                         Text(g.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 6.dp))
-                        ScoreRow(cur.s[g.key], 5, { vm.toggleScore(g.key, it) })
+                        ScoreRow(cur.s[g.key], 5, { vm.toggleScore(g.key, it) }, isEnabled = gradeOk)
                     }
                 }
             }
@@ -84,7 +86,10 @@ fun GaitScreen(vm: AppViewModel) {
             }
             Spacer(Modifier.height(8.dp))
             ChipFlow(gaitFindings(cur, g.key), { cur.on("${g.key}|$it") }, { vm.toggleTag("${g.key}|$it") })
-            Muted("Limb affected (use + below for more):", Modifier.padding(top = 8.dp, bottom = 6.dp))
+            Muted(
+                if (hasLimb) "Limb affected (use + below for more):" else "Pick the limb affected to grade 1–5 (0 = sound):",
+                Modifier.padding(top = 8.dp, bottom = 6.dp),
+            )
             val chosen = Cfg.LIMB_KEYS.firstOrNull { cur.on("${g.key}|$it") }
             ChipFlow(Cfg.LIMB_KEYS, { cur.on("${g.key}|$it") }, { vm.toggleTag("${g.key}|$it") }, { chosen == null || chosen == it })
 
@@ -98,7 +103,7 @@ fun GaitScreen(vm: AppViewModel) {
                         }
                         Spacer(Modifier.height(6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            ScoreRow(e.s, 5, { vm.setExtraScore(g.key, i, it) })
+                            ScoreRow(e.s, 5, { vm.setExtraScore(g.key, i, it) }, isEnabled = { it == 0 || e.l.isNotEmpty() })
                             TextButton({ vm.removeExtra(g.key, i) }) { Text("Remove", color = gk.accent2) }
                         }
                         Spacer(Modifier.height(6.dp))

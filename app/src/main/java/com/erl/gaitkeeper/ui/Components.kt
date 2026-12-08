@@ -121,7 +121,7 @@ fun Pill(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text, color = fg.copy(alpha = if (enabled) 1f else 0.5f),
+            text, color = fg.copy(alpha = if (enabled) 1f else 0.3f),
             fontSize = if (small) 13.sp else 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             textAlign = TextAlign.Center,
         )
@@ -130,9 +130,9 @@ fun Pill(
 
 /** 0..max score selector. Tapping the selected value clears it. */
 @Composable
-fun ScoreRow(selected: Int?, max: Int, onPick: (Int) -> Unit, min: Int = 0, labels: List<String>? = null) {
+fun ScoreRow(selected: Int?, max: Int, onPick: (Int) -> Unit, min: Int = 0, labels: List<String>? = null, isEnabled: (Int) -> Boolean = { true }) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (i in min..max) Pill(labels?.getOrNull(i - min) ?: "$i", selected == i, { onPick(i) })
+        for (i in min..max) Pill(labels?.getOrNull(i - min) ?: "$i", selected == i, { onPick(i) }, enabled = isEnabled(i))
     }
 }
 
