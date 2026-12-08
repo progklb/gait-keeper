@@ -86,16 +86,25 @@ class LogicTest {
         val ctx = VisitContext(horse, emptyList(), Visit(), v)
         assertTrue(Reports.clinical(ctx).contains("(bilateral stiffness)"))
         val owner = Reports.ownerSummary(ctx)
-        assertTrue(owner, owner.contains("mild stiffness in both hind legs"))
+        assertTrue(owner, owner.contains("stiffness in the left hind and right hind legs"))
         assertFalse(owner.contains("bilateral"))
     }
 
-    @Test fun unevennessOnlyAtGradeThree() {
-        val mild = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), Visit(d = "x", s = mapOf("trotS" to 2))))
-        assertFalse(mild.contains("unevenness"))
-        assertTrue(mild.contains("change in how she moves"))
-        val marked = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), Visit(d = "x", s = mapOf("trotS" to 3))))
-        assertTrue(marked.contains("unevenness"))
+    @Test fun ownerGaitTermsFollowGrade() {
+        fun owner(g: Int) = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), Visit(d = "x", s = mapOf("trotS" to g), t = mapOf("trotS|LF" to true))))
+        assertTrue(owner(2).contains("Trot in a straight line: stiffness in the left front leg."))
+        assertTrue(owner(3).contains("Trot in a straight line: lameness in the left front leg."))
+        assertTrue(owner(5).contains("Trot in a straight line: overt lameness in the left front leg."))
+    }
+
+    @Test fun ownerPalpationUsesPlainAreas() {
+        val v = Visit(d = "x", s = mapOf("p_newreg_L" to 1, "p_shoulder_L" to 2, "p_thor3_R" to 1, "p_lumbar_R" to 3, "p_h_pec_L" to 1, "p_h_add_R" to 2))
+        val owner = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
+        assertTrue(owner, owner.contains("• Shoulder: sore on the left."))
+        assertTrue(owner, owner.contains("• Back: very sore on the right."))
+        assertTrue(owner, owner.contains("• Girth area: slightly sore on the left."))
+        assertTrue(owner, owner.contains("• Inner thigh muscles: sore on the right."))
+        assertFalse(owner.contains("Triceps")); assertFalse(owner.contains("epaxial"))
     }
 
     @Test fun firstVisitHasNoComparisons() {

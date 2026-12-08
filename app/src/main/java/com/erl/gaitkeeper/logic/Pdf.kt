@@ -127,6 +127,7 @@ object PdfReport {
                     sectionHeading(s, ::ensure, { c!! }, { y }, { y = it })
                     if (!mapDrawn && kind == Kind.CLINICAL && s == "PALPATION") maps(false)
                 }
+                s.endsWith(":") && s.length < 60 -> para(l, tp(11f, true), 1f)
                 else -> para(l, body)
             }
         }
