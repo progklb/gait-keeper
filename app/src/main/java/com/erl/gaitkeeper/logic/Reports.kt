@@ -301,6 +301,10 @@ object Reports {
         "jaw", "neck", "shoulder", "behind the shoulder", "withers", "back", "flank", "girth area",
         "abdominals", "pelvis", "hindquarters", "inner thigh muscles", "tail",
     )
+    private val JOINT_NAME = mapOf(
+        "fetF" to "front fetlock", "fetH" to "hind fetlock", "carpus" to "knee", "shoulder" to "shoulder joint",
+        "hip" to "hip", "stifle" to "stifle", "hock" to "hock", "latflex" to "back (bending sideways)", "jaw" to "jaw",
+    )
     private val SORE = listOf("", "slightly sore", "sore", "very sore")
 
     /** Every palpation key with its owner area and side (L, R or C). */
@@ -420,11 +424,24 @@ object Reports {
         if (muscles.none { !it.startsWith("• Settled") }) muscles.add(0, "• Nothing sore today, which is lovely to see.")
         out += "What I found in ${pr.poss} muscles:\n" + muscles.joinToString("\n")
 
-        // ---- joints, neck and tendons stay conversational
-        val stiff = mutableListOf<String>()
-        Cfg.JOINTS.forEach { j -> listOf("L", "R").forEach { x -> if (v(j.key + x) >= 2) stiff += Cfg.sideName(x).lowercase() + " " + j.label.lowercase() } }
+        // ---- joints: 1–2 stiffness, 3 reduced flexion, grouped by joint with sides
+        val joints = mutableListOf<String>()
+        fun romWord(g: Int) = if (g >= 3) "reduced flexion" else "stiffness"
+        Cfg.JOINTS.forEach { j ->
+            val l = v(j.key + "L"); val r = v(j.key + "R")
+            if (l == 0 && r == 0) return@forEach
+            val where = when {
+                l > 0 && r > 0 && romWord(l) == romWord(r) -> "${romWord(l)} on both sides"
+                l > 0 && r > 0 -> "${romWord(l)} on the left, ${romWord(r)} on the right"
+                l > 0 -> "${romWord(l)} on the left"
+                else -> "${romWord(r)} on the right"
+            }
+            joints += "• ${(JOINT_NAME[j.key] ?: j.label).replaceFirstChar { it.uppercase() }}: $where."
+        }
+        if (joints.isNotEmpty()) out += "How ${pr.poss} joints moved:\n" + joints.joinToString("\n")
+
+        // ---- neck and tendons stay conversational
         val jn = mutableListOf<String>()
-        if (stiff.isNotEmpty()) jn += "${pr.subjCap} felt a little stiff through ${pr.poss} ${oxford(stiff)}."
         val cvL = c["cervL"] ?: 0
         val cvR = c["cervR"] ?: 0
         if (cvL != 0 && cvR != 0 && cvL != cvR) {

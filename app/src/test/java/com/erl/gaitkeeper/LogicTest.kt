@@ -107,6 +107,14 @@ class LogicTest {
         assertFalse(again.contains("walk"))
     }
 
+    @Test fun ownerJointWording() {
+        val v = Visit(d = "x", s = mapOf("hockL" to 1, "hockR" to 3, "stifleL" to 2, "stifleR" to 2, "carpusR" to 3))
+        val owner = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
+        assertTrue(owner, owner.contains("• Hock: stiffness on the left, reduced flexion on the right."))
+        assertTrue(owner, owner.contains("• Stifle: stiffness on both sides."))
+        assertTrue(owner, owner.contains("• Knee: reduced flexion on the right."))
+    }
+
     @Test fun ownerPalpationUsesPlainAreas() {
         val v = Visit(d = "x", s = mapOf("p_newreg_L" to 1, "p_shoulder_L" to 2, "p_thor3_R" to 1, "p_lumbar_R" to 3, "p_h_pec_L" to 1, "p_h_add_R" to 2))
         val owner = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
