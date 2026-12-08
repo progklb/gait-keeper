@@ -116,12 +116,17 @@ class LogicTest {
     }
 
     @Test fun ownerPalpationUsesPlainAreas() {
-        val v = Visit(d = "x", s = mapOf("p_newreg_L" to 1, "p_shoulder_L" to 2, "p_thor3_R" to 1, "p_lumbar_R" to 3, "p_h_pec_L" to 1, "p_h_add_R" to 2))
+        val v = Visit(d = "x", s = mapOf(
+            "p_newreg_L" to 1, "p_shoulder_L" to 2, "p_thor3_R" to 1, "p_lumbar_R" to 3, "p_lumbar_L" to 1,
+            "p_thoracic_L" to 2, "p_thoracic_R" to 2, "p_h_pec_L" to 1, "p_h_add_R" to 2, "hockL" to 1,
+        ))
         val owner = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
-        assertTrue(owner, owner.contains("• Shoulder: sore on the left."))
-        assertTrue(owner, owner.contains("• Back: very sore on the right."))
-        assertTrue(owner, owner.contains("• Girth area: slightly sore on the left."))
-        assertTrue(owner, owner.contains("• Inner thigh muscles: sore on the right."))
+        assertTrue(owner, owner.contains("Palpation assessment:\n• Shoulder: tender on the left."))
+        assertTrue(owner, owner.contains("• Withers: tender both sides."))
+        assertTrue(owner, owner.contains("• Back: tender both sides, right worse than left."))
+        assertTrue(owner, owner.contains("• Girth area: tender on the left."))
+        assertTrue(owner, owner.contains("• Inner thigh muscles: tender on the right."))
+        assertTrue(owner, owner.contains("• Hock: stiffness on the left."))
         assertFalse(owner.contains("Triceps")); assertFalse(owner.contains("epaxial"))
     }
 

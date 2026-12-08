@@ -305,7 +305,6 @@ object Reports {
         "fetF" to "front fetlock", "fetH" to "hind fetlock", "carpus" to "knee", "shoulder" to "shoulder joint",
         "hip" to "hip", "stifle" to "stifle", "hock" to "hock", "latflex" to "back (bending sideways)", "jaw" to "jaw",
     )
-    private val SORE = listOf("", "slightly sore", "sore", "very sore")
 
     /** Every palpation key with its owner area and side (L, R or C). */
     private fun areaKeys(): List<Triple<String, String, String>> {
@@ -387,7 +386,7 @@ object Reports {
             gait += "• $label$pace: $what" + (if (seen.isNotEmpty()) ", with ${oxford(seen)}" else "") + "."
         }
         if (sound.isNotEmpty()) gait += "• Now sound: ${oxford(sound)} (improved since last time)."
-        if (gait.isNotEmpty()) out += "How ${pr.subj} ${pr.v("is", "are")} moving:\n" + gait.joinToString("\n")
+        if (gait.isNotEmpty()) out += "Gait assessment:\n" + gait.joinToString("\n")
 
         // ---- muscle bullets, grouped into plain body areas
         val keys = areaKeys()
@@ -403,11 +402,11 @@ object Reports {
             val label = area.replaceFirstChar { it.uppercase() }
             if (now == 0) { if (!first && before > 0) settled += area; continue }
             val where = when {
-                l > 0 && r > 0 && l == r -> "${SORE[l]} on both sides"
-                l > 0 && r > 0 -> "${SORE[l]} on the left, ${SORE[r]} on the right"
-                l > 0 -> "${SORE[l]} on the left"
-                r > 0 -> "${SORE[r]} on the right"
-                else -> SORE[cc]
+                l > 0 && r > 0 && l == r -> "tender both sides"
+                l > 0 && r > 0 -> "tender both sides, ${if (r > l) "right worse than left" else "left worse than right"}"
+                l > 0 -> "tender on the left"
+                r > 0 -> "tender on the right"
+                else -> "tender"
             }
             val change = if (first) "" else if (now < before) " (better than last time)" else if (now > before) " (worse than last time)" else ""
             muscles += "• $label: $where$change."
@@ -420,9 +419,8 @@ object Reports {
             }
         }
         if (pelvic.isNotEmpty()) muscles += "• Pelvis: I noted the ${oxford(pelvic)}."
+        if (muscles.isEmpty()) muscles += "• No muscle tenderness today, which is lovely to see."
         if (settled.isNotEmpty()) muscles += "• Settled since last time: ${oxford(settled)}."
-        if (muscles.none { !it.startsWith("• Settled") }) muscles.add(0, "• Nothing sore today, which is lovely to see.")
-        out += "What I found in ${pr.poss} muscles:\n" + muscles.joinToString("\n")
 
         // ---- joints: 1–2 stiffness, 3 reduced flexion, grouped by joint with sides
         val joints = mutableListOf<String>()
@@ -438,7 +436,7 @@ object Reports {
             }
             joints += "• ${(JOINT_NAME[j.key] ?: j.label).replaceFirstChar { it.uppercase() }}: $where."
         }
-        if (joints.isNotEmpty()) out += "How ${pr.poss} joints moved:\n" + joints.joinToString("\n")
+        out += "Palpation assessment:\n" + (muscles + joints).joinToString("\n")
 
         // ---- neck and tendons stay conversational
         val jn = mutableListOf<String>()
