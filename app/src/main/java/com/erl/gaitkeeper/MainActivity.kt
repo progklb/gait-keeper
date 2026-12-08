@@ -1,0 +1,247 @@
+package com.erl.gaitkeeper
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.erl.gaitkeeper.ui.Celebration
+import com.erl.gaitkeeper.ui.ConformationScreen
+import com.erl.gaitkeeper.ui.Erl
+import com.erl.gaitkeeper.ui.GaitKeeperTheme
+import com.erl.gaitkeeper.ui.GaitScreen
+import com.erl.gaitkeeper.ui.LocalGk
+import com.erl.gaitkeeper.ui.PalpationScreen
+import com.erl.gaitkeeper.ui.PatientsScreen
+import com.erl.gaitkeeper.ui.ReportScreen
+import com.erl.gaitkeeper.ui.RomScreen
+import com.erl.gaitkeeper.ui.TreatmentScreen
+import com.erl.gaitkeeper.ui.TrendsScreen
+
+class MainActivity : ComponentActivity() {
+    private val vm: AppViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        super.onCreate(savedInstanceState)
+        setContent { GaitKeeperTheme { App(vm) } }
+    }
+}
+
+private val TAB_ICONS: Map<Tab, ImageVector> = mapOf(
+    Tab.PATIENTS to Icons.Filled.Person, Tab.GAIT to Icons.Filled.PlayArrow, Tab.CONF to Icons.Filled.Face,
+    Tab.PALP to Icons.Filled.Favorite, Tab.ROM to Icons.Filled.Refresh, Tab.TX to Icons.Filled.Build,
+    Tab.TRENDS to Icons.Filled.DateRange, Tab.REPORT to Icons.Filled.Create,
+)
+
+@Composable
+fun App(vm: AppViewModel) {
+    BackHandler(enabled = vm.tab != Tab.PATIENTS) { vm.tab = Tab.PATIENTS }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide = maxWidth >= 840.dp
+            Column(Modifier.fillMaxSize()) {
+                Header(vm)
+                if (wide) {
+                    Row(Modifier.weight(1f)) {
+                        Rail(vm)
+                        Body(vm, Modifier.weight(1f))
+                    }
+                } else {
+                    Tabs(vm)
+                    Body(vm, Modifier.weight(1f))
+                }
+            }
+        }
+        val msg = vm.celebration
+        AnimatedVisibility(msg != null, enter = fadeIn(), exit = fadeOut()) {
+            if (msg != null) Celebration(msg) { vm.celebration = null }
+        }
+    }
+}
+
+@Composable
+private fun Header(vm: AppViewModel) {
+    val gk = LocalGk.current
+    val spin = remember { Animatable(-200f) }
+    LaunchedEffect(Unit) { spin.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessVeryLow)) }
+    Box(
+        Modifier.fillMaxWidth()
+            .background(Brush.horizontalGradient(listOf(gk.header, Erl.TealMid)))
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                painterResource(R.drawable.erl_logo), "ERL logo",
+                Modifier.size(48.dp).graphicsLayer { rotationZ = spin.value; scaleX = 1f + spin.value / -400f; scaleY = scaleX },
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Gait Keeper", style = MaterialTheme.typography.titleLarge, color = gk.onHeader)
+                val p = vm.patient
+                AnimatedContent(p?.id to vm.saved.size, label = "sub") { _ ->
+                    Text(
+                        if (p == null) "Equine physio assessment · no patient open"
+                        else listOf(p.name, p.details).filter { it.isNotBlank() }.joinToString(" · ") + " · Visit ${vm.saved.size + 1} – ${vm.cur.d}",
+                        style = MaterialTheme.typography.bodySmall, color = gk.onHeader.copy(alpha = 0.8f),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            AnimatedVisibility(vm.patient != null, enter = scaleIn(spring(dampingRatio = 0.5f)) + fadeIn(), exit = scaleOut() + fadeOut()) {
+                Button(
+                    { vm.saveVisit() },
+                    colors = ButtonDefaults.buttonColors(containerColor = gk.accent2, contentColor = androidx.compose.ui.graphics.Color.White),
+                ) {
+                    Icon(Icons.Filled.Check, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Save visit")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Rail(vm: AppViewModel) {
+    NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+        Spacer(Modifier.padding(top = 8.dp))
+        Tab.entries.forEach { t ->
+            NavigationRailItem(
+                selected = vm.tab == t,
+                onClick = { vm.tab = t },
+                enabled = t == Tab.PATIENTS || vm.patient != null,
+                icon = { Icon(TAB_ICONS.getValue(t), null) },
+                label = { Text(t.label, maxLines = 1) },
+                colors = NavigationRailItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Tabs(vm: AppViewModel) {
+    val idx = Tab.entries.indexOf(vm.tab)
+    ScrollableTabRow(
+        selectedTabIndex = idx, edgePadding = 8.dp,
+        containerColor = MaterialTheme.colorScheme.surface,
+        indicator = { pos ->
+            TabRowDefaults.PrimaryIndicator(Modifier.tabIndicatorOffset(pos[idx]), width = 36.dp, color = LocalGk.current.accent2)
+        },
+    ) {
+        Tab.entries.forEach { t ->
+            Tab(
+                selected = vm.tab == t, onClick = { vm.tab = t },
+                enabled = t == Tab.PATIENTS || vm.patient != null,
+                text = { Text(t.label) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun Body(vm: AppViewModel, modifier: Modifier) {
+    Box(modifier.fillMaxSize()) {
+        // faint full-body horse from the docs, as a watermark on the patient list
+        AnimatedVisibility(vm.tab == Tab.PATIENTS, Modifier.align(Alignment.BottomEnd), enter = fadeIn(tween(800)), exit = fadeOut()) {
+            Image(
+                painterResource(R.drawable.full_body), null,
+                Modifier.fillMaxWidth(0.9f).padding(bottom = 8.dp),
+                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary.copy(alpha = 0.07f)),
+            )
+        }
+        AnimatedContent(
+            vm.tab,
+            transitionSpec = {
+                val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                (slideInHorizontally(tween(260)) { it / 6 * dir } + fadeIn(tween(260))) togetherWith
+                    (slideOutHorizontally(tween(200)) { -it / 6 * dir } + fadeOut(tween(200)))
+            },
+            label = "tabs",
+        ) { tab ->
+            Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding(), contentAlignment = Alignment.TopCenter) {
+                Column(Modifier.widthIn(max = 1100.dp).fillMaxWidth().padding(12.dp)) {
+                    when (tab) {
+                        Tab.PATIENTS -> PatientsScreen(vm)
+                        Tab.GAIT -> GaitScreen(vm)
+                        Tab.CONF -> ConformationScreen(vm)
+                        Tab.PALP -> PalpationScreen(vm)
+                        Tab.ROM -> RomScreen(vm)
+                        Tab.TX -> TreatmentScreen(vm)
+                        Tab.TRENDS -> TrendsScreen(vm)
+                        Tab.REPORT -> ReportScreen(vm)
+                    }
+                    Spacer(Modifier.padding(bottom = 32.dp))
+                }
+            }
+        }
+    }
+}

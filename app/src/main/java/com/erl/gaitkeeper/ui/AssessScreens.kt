@@ -1,0 +1,356 @@
+package com.erl.gaitkeeper.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.erl.gaitkeeper.AppViewModel
+import com.erl.gaitkeeper.PalpView
+import com.erl.gaitkeeper.R
+import com.erl.gaitkeeper.RomView
+import com.erl.gaitkeeper.data.Cfg
+import com.erl.gaitkeeper.logic.extraFindings
+import com.erl.gaitkeeper.logic.gaitFindings
+
+/** Map beside its detail card on wide screens, stacked on phones. */
+@Composable
+fun MapDetail(map: @Composable () -> Unit, detail: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 720.dp) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1.25f)) { map() }
+                Column(Modifier.weight(1f)) { detail() }
+            }
+        } else {
+            Column { map(); detail() }
+        }
+    }
+}
+
+// ============================================================== Gait
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun GaitScreen(vm: AppViewModel) {
+    val cur = vm.cur
+    val gk = LocalGk.current
+    SectionCard("Gait – AAEP lameness 0–5", "Score each condition; circle direction is built into the row.") {
+        Cfg.GR.forEachIndexed { idx, g ->
+            if (idx > 0) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = gk.line)
+            BoxWithConstraints {
+                val wide = maxWidth >= 560.dp
+                if (wide) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(g.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.width(190.dp))
+                        ScoreRow(cur.s[g.key], 5, { vm.toggleScore(g.key, it) })
+                    }
+                } else {
+                    Column {
+                        Text(g.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 6.dp))
+                        ScoreRow(cur.s[g.key], 5, { vm.toggleScore(g.key, it) })
+                    }
+                }
+            }
+            if (g.key.startsWith("lunge")) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                    Text("Pace", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(60.dp))
+                    Toggle(listOf("walk" to "Walk", "trot" to "Trot"), cur.pc[g.key].orEmpty(), { vm.togglePace(g.key, it) })
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            ChipFlow(gaitFindings(cur, g.key), { cur.on("${g.key}|$it") }, { vm.toggleTag("${g.key}|$it") })
+            Muted("Limb affected (use + below for more):", Modifier.padding(top = 8.dp, bottom = 6.dp))
+            val chosen = Cfg.LIMB_KEYS.firstOrNull { cur.on("${g.key}|$it") }
+            ChipFlow(Cfg.LIMB_KEYS, { cur.on("${g.key}|$it") }, { vm.toggleTag("${g.key}|$it") }, { chosen == null || chosen == it })
+
+            cur.x[g.key].orEmpty().forEachIndexed { i, e ->
+                Row(Modifier.padding(top = 10.dp).height(IntrinsicSize.Min)) {
+                    Box(Modifier.width(3.dp).fillMaxHeight().background(gk.accent2))
+                    Column(Modifier.padding(start = 10.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Also", style = MaterialTheme.typography.labelLarge)
+                            Toggle(Cfg.LIMB_KEYS.map { it to it }, e.l, { vm.setExtraLimb(g.key, i, it) })
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ScoreRow(e.s, 5, { vm.setExtraScore(g.key, i, it) })
+                            TextButton({ vm.removeExtra(g.key, i) }) { Text("Remove", color = gk.accent2) }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        ChipFlow(extraFindings(g.key, e.l), { e.f[it] == true }, { vm.toggleExtraFinding(g.key, i, it) })
+                    }
+                }
+            }
+            TextButton({ vm.addExtra(g.key) }, Modifier.padding(top = 4.dp)) { Text("+ Add another limb") }
+        }
+    }
+}
+
+// ============================================================== Conformation
+
+@Composable
+fun ConformationScreen(vm: AppViewModel) {
+    val cur = vm.cur
+    val side = vm.confSide
+    val fl = side == "L"
+    fun key(id: String) = "cf_" + id + if (id in Cfg.CF_MID) "" else side
+    val sel = Cfg.CF.firstOrNull { it.id == vm.confSel } ?: Cfg.CF[0]
+    MapDetail(
+        map = {
+            SectionCard("Conformation", "Tap a point, then tick what you see. Each marker shows how many findings are ticked.", trailing = {
+                Toggle(listOf("L" to "Left", "R" to "Right"), side, { vm.confSide = it })
+            }) {
+                BodyMap(
+                    R.drawable.map_lateral, 400f, 230f, 0f, 0f, 400f, 230f, fl,
+                    Cfg.CF.map { r ->
+                        val n = r.tags.count { cur.on(key(r.id) + "|" + it) }
+                        MapMarker(r.id, if (fl) 400 - r.x else r.x, r.y, minOf(3, n), "$n", r.id == sel.id)
+                    },
+                    { vm.confSel = it }, "Conformation lateral map",
+                )
+            }
+        },
+        detail = {
+            SectionCard(if (sel.bilateral) "${sel.label} (both sides)" else "${Cfg.sideName(side)} ${sel.label}") {
+                ChipFlow(sel.tags, { cur.on(key(sel.id) + "|" + it) }, { vm.toggleTag(key(sel.id) + "|" + it) })
+            }
+            SectionCard("Conformation notes") {
+                OutlinedTextField(
+                    cur.cn, { vm.setConfNotes(it) }, Modifier.fillMaxWidth().height(140.dp),
+                    placeholder = { Text("Overall balance, symmetry, hoof shape, muscling or anything else") },
+                )
+                Muted("Conformation is not included in the owner summary.", Modifier.padding(top = 8.dp))
+            }
+        },
+    )
+}
+
+// ============================================================== Palpation
+
+@Composable
+fun PalpationScreen(vm: AppViewModel) {
+    Toggle(
+        listOf(PalpView.LATERAL.name to "Lateral", PalpView.VENTRAL.name to "Ventral", PalpView.TENDONS.name to "Tendons & ligaments"),
+        vm.palpView.name, { vm.palpView = PalpView.valueOf(it) }, Modifier.padding(bottom = 12.dp),
+    )
+    when (vm.palpView) {
+        PalpView.LATERAL -> LateralPalpation(vm)
+        PalpView.VENTRAL -> SpinalMap(vm, dorsal = false)
+        PalpView.TENDONS -> TendonMap(vm)
+    }
+}
+
+@Composable
+private fun LateralPalpation(vm: AppViewModel) {
+    val cur = vm.cur
+    val side = vm.palpSide
+    val fl = side == "L"
+    val sel = Cfg.REG.firstOrNull { it.key == vm.palpSel } ?: Cfg.REG[0]
+    val k = "p_${sel.key}_$side"
+    MapDetail(
+        map = {
+            SectionCard("Lateral body map", trailing = { Toggle(listOf("L" to "Left", "R" to "Right"), side, { vm.palpSide = it }) }) {
+                BodyMap(
+                    R.drawable.map_lateral, 400f, 230f, 0f, 0f, 400f, 230f, fl,
+                    Cfg.REG.map { r ->
+                        val v = cur.s["p_${r.key}_$side"] ?: 0
+                        MapMarker(r.key, if (fl) 400 - r.x else r.x, r.y, v, "$v", r.key == sel.key)
+                    },
+                    { vm.palpSel = it }, "Horse body map",
+                )
+                ScoreLegend()
+            }
+        },
+        detail = {
+            SectionCard("${Cfg.sideName(side)} ${sel.label}") {
+                LabeledRow("Tenderness 0–3") { ScoreRow(cur.s[k], 3, { vm.toggleScore(k, it) }) }
+                LabeledRow("Findings") {
+                    ChipFlow(if (sel.key == "tail") Cfg.TAIL_TAGS else Cfg.TAGS, { cur.on("$k|$it") }, { vm.toggleTag("$k|$it") })
+                }
+            }
+        },
+    )
+}
+
+/** Dorsal (ROM) or ventral (palpation) map: 300 x 560 viewBox. */
+@Composable
+fun SpinalMap(vm: AppViewModel, dorsal: Boolean) {
+    val cur = vm.cur
+    val set = if (dorsal) Cfg.EPAX else Cfg.HYP
+    val pre = if (dorsal) "p_e_" else "p_h_"
+    val selKey = (if (dorsal) vm.dorsalSel else vm.ventralSel).let { sk ->
+        if (set.any { sk.startsWith(pre + it.id + "_") }) sk else pre + set[0].id + if (set[0].bilateral) "_L" else "_C"
+    }
+    fun select(k: String) { if (dorsal) vm.dorsalSel = k else vm.ventralSel = k }
+    val xs = if (dorsal) mapOf("L" to -1, "R" to 1, "C" to 0) else mapOf("L" to 1, "R" to -1, "C" to 0)
+    val iw = if (dorsal) 127f else 99f
+    val markers = mutableListOf<MapMarker>()
+    val labels = mutableListOf<MapLabel>()
+    set.forEach { r ->
+        labels += MapLabel(228f, r.y + 3, r.short, 9f)
+        r.sides.forEach { sd ->
+            val k = pre + r.id + "_" + sd
+            val v = cur.s[k] ?: 0
+            val cx = 150f + r.offset * xs.getValue(sd)
+            markers += MapMarker(k, cx, r.y, v, "$v", k == selKey)
+            if (r.bilateral) labels += MapLabel(cx, r.y - 15, sd, 8f, center = true, muted = true)
+        }
+    }
+    labels += MapLabel(4f, 554f, if (dorsal) "Dorsal view - head at top" else "Ventral view - head at top, left on your right", 9f, muted = true)
+    val r = set.first { selKey.startsWith(pre + it.id + "_") }
+    val sd = selKey.takeLast(1)
+    MapDetail(
+        map = {
+            SectionCard(if (dorsal) "Dorsal map" else "Ventral map") {
+                BodyMap(
+                    if (dorsal) R.drawable.map_dorsal else R.drawable.map_ventral, 300f, 560f,
+                    150f - iw / 2, 0f, iw, 560f, false, markers, ::select,
+                    if (dorsal) "Dorsal body map" else "Ventral body map",
+                    modifier = Modifier.fillMaxWidth(), maxHeight = 620.dp, labels = labels,
+                )
+                ScoreLegend()
+            }
+        },
+        detail = {
+            SectionCard((if (sd == "C") "" else Cfg.sideName(sd) + " ") + r.long,
+                if (dorsal) "Response to mobilisation: 0 = moves freely, 3 = marked resistance or pain" else null) {
+                LabeledRow(if (dorsal) "Mobilisation response 0–3" else "Tenderness 0–3") {
+                    ScoreRow(cur.s[selKey], 3, { vm.toggleScore(selKey, it) })
+                }
+                LabeledRow("Findings") {
+                    ChipFlow(r.tags ?: if (dorsal) Cfg.DTAGS else Cfg.TAGS, { cur.on("$selKey|$it") }, { vm.toggleTag("$selKey|$it") })
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun TendonMap(vm: AppViewModel) {
+    val cur = vm.cur
+    val limb = vm.tendonLimb
+    val mirror = limb.startsWith("R")
+    val sel = Cfg.TS.first { it.key == vm.tendonSel }
+    fun k(s: String) = "p_t_${limb}_$s"
+    val markers = Cfg.TS.map { s ->
+        val v = cur.s[k(s.key)] ?: 0
+        MapMarker(s.key, if (mirror) 280 - s.x else s.x, s.y, v, "$v", s.key == sel.key)
+    }
+    val lines = Cfg.TS.map { s -> MapLine(if (mirror) 280 - s.x else s.x, s.y, 292f, s.y) }
+    val labels = Cfg.TS.map { s -> MapLabel(298f, s.y + 4, s.key, 11f, bold = true) }
+    MapDetail(
+        map = {
+            SectionCard("Tendons & ligaments", "Each limb is its own assessment. Pick a limb, then tap a structure on the picture.") {
+                Toggle(Cfg.LIMBS.map { it.key to it.key }, limb, { vm.tendonLimb = it }, Modifier.padding(bottom = 8.dp))
+                BodyMap(
+                    R.drawable.map_tendon, 370f, 668f, 0f, 0f, 280f, 668f, mirror, markers,
+                    { vm.tendonSel = it }, "Tendon and ligament map",
+                    modifier = Modifier.fillMaxWidth(), maxHeight = 600.dp, labels = labels, lines = lines,
+                )
+                ScoreLegend()
+            }
+        },
+        detail = {
+            val kk = k(sel.key)
+            SectionCard("${Cfg.LIMBS.first { it.key == limb }.label} · ${sel.label}") {
+                LabeledRow("Pain on palpation 0–3") { ScoreRow(cur.s[kk], 3, { vm.setScore(kk, it) }) }
+                LabeledRow("Findings") { ChipFlow(Cfg.TTAGS, { cur.on("$kk|$it") }, { vm.toggleTag("$kk|$it") }) }
+                Muted("These scores and findings are saved for this limb only.")
+            }
+        },
+    )
+}
+
+// ============================================================== ROM
+
+@Composable
+fun RomScreen(vm: AppViewModel) {
+    Toggle(
+        listOf(RomView.LATERAL.name to "Lateral", RomView.DORSAL.name to "Dorsal"),
+        vm.romView.name, { vm.romView = RomView.valueOf(it) }, Modifier.padding(bottom = 12.dp),
+    )
+    if (vm.romView == RomView.DORSAL) { SpinalMap(vm, dorsal = true); return }
+    val cur = vm.cur
+    val rs = vm.romSide
+    val fl = rs == "L"
+    val sel = Cfg.RJ.firstOrNull { it.key == vm.romSel } ?: Cfg.RJ[1]
+    val k = sel.key + rs
+    MapDetail(
+        map = {
+            SectionCard("ROM – lateral", trailing = { Toggle(listOf("L" to "Left", "R" to "Right"), rs, { vm.romSide = it }) }) {
+                BodyMap(
+                    R.drawable.map_lateral, 400f, 230f, 0f, 0f, 400f, 230f, fl,
+                    Cfg.RJ.map { r ->
+                        val v = cur.s[r.key + rs] ?: 0
+                        val neck = r.key == "cerv"
+                        // neck: 1 = reaches shoulder (most restricted) .. 3 = flank (best)
+                        val level = if (neck) (if (v != 0) 4 - v else 0) else v
+                        val label = if (neck) (if (v != 0) "SGF"[(v - 1).coerceIn(0, 2)].toString() else "0") else "$v"
+                        MapMarker(r.key, if (fl) 400 - r.x else r.x, r.y, level, label, r.key == sel.key)
+                    },
+                    { vm.romSel = it }, "ROM lateral map",
+                    labels = listOf(MapLabel(8f, 14f, "${Cfg.sideName(rs)} side · tap a joint", 11f)),
+                )
+                ScoreLegend()
+            }
+        },
+        detail = {
+            SectionCard("${Cfg.sideName(rs)} ${sel.label}") {
+                if (sel.key == "cerv") {
+                    LabeledRow("Nose reaches…") {
+                        ScoreRow(cur.s[k], 3, { vm.toggleScore(k, it) }, min = 1, labels = Cfg.CERV.drop(1))
+                    }
+                } else {
+                    LabeledRow("Mobilisation response 0–3") { ScoreRow(cur.s[k], 3, { vm.toggleScore(k, it) }) }
+                    LabeledRow("End-feel") { ChipFlow(Cfg.ENDF, { cur.on("$k|$it") }, { vm.toggleTag("$k|$it") }) }
+                }
+                Muted("0 = moves freely, 3 = marked resistance or pain. Neck: S = shoulder, G = girth, F = flank.")
+            }
+        },
+    )
+}
+
+// ============================================================== Treatment
+
+@Composable
+fun TreatmentScreen(vm: AppViewModel) {
+    val cur = vm.cur
+    SectionCard("Treatment today", "Tick every modality used this visit.") {
+        ChipFlow(Cfg.MODS, { it in cur.m }, { vm.toggleModality(it) })
+        Spacer(Modifier.height(14.dp))
+        Text("Notes", style = MaterialTheme.typography.labelLarge)
+        OutlinedTextField(
+            cur.n, { vm.setTreatmentNotes(it) }, Modifier.fillMaxWidth().height(170.dp).padding(top = 6.dp),
+            placeholder = { Text("Modality settings (e.g. laser dose, PEMF programme and time, shockwave pulses and pressure), the horse's response, and anything else useful about the treatment") },
+        )
+        AnimatedVisibility(cur.m.isNotEmpty(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+            NoteBanner("${cur.m.size} modalit${if (cur.m.size == 1) "y" else "ies"} ticked: ${cur.m.joinToString(", ")}", Modifier.padding(top = 10.dp))
+        }
+        Muted("Ticked modalities feed the Trends tab, the clinical report and the owner summary. Notes appear in the clinical report only.", Modifier.padding(top = 8.dp))
+    }
+}

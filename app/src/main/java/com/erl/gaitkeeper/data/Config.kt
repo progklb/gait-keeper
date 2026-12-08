@@ -1,0 +1,128 @@
+package com.erl.gaitkeeper.data
+
+/**
+ * Species configuration ported from the prototype's arrays (REG, EPAX, HYP, TS, RJ, CF,
+ * JOINTS, GR and the finding lists). Keys are the storage contract: never rename them,
+ * or existing backups stop lining up.
+ *
+ * Coordinates are in the prototype's SVG viewBox units (lateral 400x230, dorsal/ventral
+ * 300x560, tendon 370x668) and were placed by eye on the owner's artwork.
+ */
+object Cfg {
+    // ---- finding lists ----
+    val TAGS = listOf("heat", "swelling", "spasm", "trigger point", "taut band", "hypertoned", "hypotoned")
+    val TAIL_TAGS = listOf("heat", "swelling", "hypotoned")
+    val OBS = listOf("head nod", "hip hike", "short stride", "toe drag", "narrow hoof placement", "wide hoof placement")
+    val OBSR = listOf("resists", "hollows back", "drags hoof", "uneven steps")
+    val DTAGS = listOf("heat", "swelling", "thickening")
+    val TCF = listOf("painful on mobilisation", "asymmetry higher", "asymmetry cranial displacement", "asymmetry caudal displacement")
+    val SIF = listOf("clunk", "pain on compression testing", "heat", "swelling")
+    val TTAGS = listOf("heat", "swelling", "thickening", "pain on stretch")
+    val ENDF = listOf("soft", "firm", "painful", "crepitus")
+    val FT = listOf("upright pastern", "long sloping pastern", "short pastern", "toe-in", "toe-out", "under-run heels", "long toe")
+    val MODS = listOf("PEMF", "Tape", "Manual Therapy", "Cupping", "Shockwave", "Laser", "TENS", "Equissage")
+    val CERV = listOf("", "to shoulder", "to girth", "to flank")
+    val LIMB_KEYS = listOf("LF", "RF", "LH", "RH")
+    val SCALE_NAMES = listOf("None", "Mild", "Moderate", "Marked")
+
+    // ---- gait rows ----
+    data class GaitRow(val key: String, val label: String, val obs: List<String>? = null)
+    val GR = listOf(
+        GaitRow("walk", "Walk in hand"),
+        GaitRow("trotS", "Trot in hand (straight)"),
+        GaitRow("lungeL", "Circle – left rein"),
+        GaitRow("lungeR", "Circle – right rein"),
+        GaitRow("rein", "Rein back", OBSR),
+        GaitRow("ridden", "Ridden (if seen)"),
+    )
+
+    // ---- lateral palpation ----
+    data class Region(val key: String, val label: String, val x: Float, val y: Float)
+    val REG = listOf(
+        Region("tmj", "TMJ", 372f, 36f), Region("mandible", "Masseter", 361f, 60f),
+        Region("uneck", "Upper neck", 346f, 24f), Region("mneck", "Mid neck", 322f, 34f),
+        Region("lneck", "Lower neck", 301f, 49f), Region("newreg", "Distal Sling", 288f, 88f),
+        Region("shoulder", "Triceps", 248f, 92f), Region("lats", "Latissimus", 229f, 63f),
+        Region("withers", "Proximal Sling", 270f, 32f), Region("thoracic", "Caudal Trapezius", 232f, 36f),
+        Region("thor3", "Thoracic epaxials", 196f, 36f), Region("lumbar", "Lumbar Epaxials", 160f, 34f),
+        Region("hipflex", "Hip flexors", 150f, 72f), Region("gluteal", "Gluteals", 120f, 38f),
+        Region("tail", "Tail", 62f, 66f), Region("hamstring", "Proximal hamstrings", 98f, 70f),
+        Region("hamstringD", "Distal hamstrings", 123f, 114f),
+    )
+
+    // ---- dorsal (EPAX) and ventral (HYP) maps ----
+    data class Spinal(
+        val id: String, val short: String, val long: String, val bilateral: Boolean,
+        val tags: List<String>? = null, val y: Float, val offset: Float,
+    ) {
+        val sides get() = if (bilateral) listOf("L", "R") else listOf("C")
+    }
+    val EPAX = listOf(
+        Spinal("c12", "C1-C2/Poll", "C1-C2 / Poll", true, null, 112f, 15f),
+        Spinal("c34", "C3-4", "C3-4", true, null, 148f, 15f),
+        Spinal("c56", "C5-6", "C5-6", true, null, 184f, 15f),
+        Spinal("wi", "Withers", "Withers (T2–T8)", false, null, 235f, 0f),
+        Spinal("t1", "T9–13", "Mid-thoracic (T9–T13)", false, null, 280f, 0f),
+        Spinal("t2", "T14–18", "Caudal thoracic (T14–T18)", false, null, 325f, 0f),
+        Spinal("lu", "L1-3", "Lumbar L1-3", false, null, 358f, 0f),
+        Spinal("lu2", "L4-6", "Lumbar L4-6", false, null, 388f, 0f),
+        Spinal("tc", "Tuber coxae", "Tuber coxae (point of hip)", true, TCF, 426f, 40f),
+        Spinal("ts", "Tuber sacrale", "Tuber sacrale", true, TCF, 459f, 22f),
+        Spinal("si", "SI joint", "Sacroiliac (SI) joint", false, SIF, 494f, 0f),
+    )
+    val HYP = listOf(
+        Spinal("pec", "Pectorals", "Pectorals", true, null, 245f, 26f),
+        Spinal("rec", "Rectus abd.", "Rectus abdominis", true, null, 290f, 17f),
+        Spinal("obl", "Obliques", "Oblique abdominals", true, null, 335f, 44f),
+        Spinal("ilp", "Iliopsoas", "Iliopsoas", true, null, 375f, 22f),
+        Spinal("add", "Adductors", "Adductors", true, null, 420f, 22f),
+    )
+
+    // ---- tendons ----
+    data class Limb(val key: String, val label: String)
+    val LIMBS = listOf(Limb("LF", "Left fore"), Limb("RF", "Right fore"), Limb("LH", "Left hind"), Limb("RH", "Right hind"))
+    data class Structure(val key: String, val label: String, val x: Float, val y: Float)
+    val TS = listOf(
+        Structure("DDFT", "Deep digital flexor tendon (DDFT)", 158f, 587f),
+        Structure("SDFT", "Superficial digital flexor tendon (SDFT)", 243f, 200f),
+        Structure("SL", "Suspensory ligament (SL)", 228f, 409f),
+    )
+
+    // ---- ROM ----
+    data class Joint(val key: String, val label: String, val x: Float, val y: Float)
+    val RJ = listOf(
+        Joint("cerv", "Neck - lateral flexion", 320f, 44f), Joint("jaw", "Jaw mobility", 368f, 66f),
+        Joint("latflex", "Lateral Tx-Lx Flexion", 180f, 46f), Joint("shoulder", "Shoulder", 260f, 92f),
+        Joint("carpus", "Carpus", 234f, 171f), Joint("fetF", "Fetlock - fore", 211f, 201f),
+        Joint("hip", "Hip", 119f, 78f), Joint("stifle", "Stifle", 144f, 115f),
+        Joint("hock", "Hock", 136f, 161f), Joint("fetH", "Fetlock - hind", 172f, 202f),
+    )
+    data class ReportJoint(val key: String, val label: String)
+    val JOINTS = listOf(
+        ReportJoint("fetF", "Fetlock – fore"), ReportJoint("fetH", "Fetlock – hind"),
+        ReportJoint("carpus", "Carpus"), ReportJoint("shoulder", "Shoulder"), ReportJoint("hip", "Hip"),
+        ReportJoint("stifle", "Stifle"), ReportJoint("hock", "Hock"),
+        ReportJoint("latflex", "Lateral Tx-Lx flexion"), ReportJoint("jaw", "Jaw mobility"),
+    )
+
+    // ---- conformation ----
+    data class ConfPoint(val id: String, val label: String, val x: Float, val y: Float, val tags: List<String>) {
+        val bilateral get() = id in CF_MID
+    }
+    val CF_MID = setOf("neck", "wit", "back", "loin", "croup")
+    val CF = listOf(
+        ConfPoint("neck", "Neck / neck set", 320f, 44f, listOf("high set", "low set", "ewe neck", "thick throatlatch", "short neck", "long neck")),
+        ConfPoint("wit", "Withers", 270f, 32f, listOf("low withers", "high prominent withers", "flat withers")),
+        ConfPoint("back", "Back", 196f, 36f, listOf("long back", "short back", "roach back", "sway back")),
+        ConfPoint("loin", "Loin / coupling", 160f, 34f, listOf("long loin", "weak coupling", "roach loin")),
+        ConfPoint("croup", "Croup / hindquarter", 120f, 44f, listOf("steep croup", "flat croup", "sloping croup", "narrow hindquarters", "hindquarter asymmetry")),
+        ConfPoint("sh", "Shoulder", 262f, 92f, listOf("upright shoulder", "sloping shoulder", "short shoulder")),
+        ConfPoint("carp", "Carpus", 234f, 171f, listOf("offset (bench) knee", "calf knee (back at the knee)", "over at the knee", "carpal valgus", "carpal varus")),
+        ConfPoint("fetF", "Fore fetlock / pastern / hoof", 211f, 201f, FT),
+        ConfPoint("stif", "Stifle", 144f, 115f, listOf("straight hind limb", "upright stifle")),
+        ConfPoint("hock", "Hock", 136f, 161f, listOf("sickle hock", "straight hock", "cow hock", "post-legged", "small hock", "bowed hock")),
+        ConfPoint("fetH", "Hind fetlock / pastern / hoof", 172f, 202f, FT),
+    )
+
+    fun sideName(s: String) = if (s == "L") "Left" else "Right"
+}

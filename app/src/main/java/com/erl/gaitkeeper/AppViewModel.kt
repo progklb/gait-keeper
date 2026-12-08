@@ -1,0 +1,265 @@
+package com.erl.gaitkeeper
+
+import android.app.Application
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.erl.gaitkeeper.data.Brand
+import com.erl.gaitkeeper.data.BrandStore
+import com.erl.gaitkeeper.data.Demo
+import com.erl.gaitkeeper.data.Extra
+import com.erl.gaitkeeper.data.Json
+import com.erl.gaitkeeper.data.Patient
+import com.erl.gaitkeeper.data.PatientStore
+import com.erl.gaitkeeper.data.Visit
+import com.erl.gaitkeeper.data.mergePatients
+import com.erl.gaitkeeper.data.todayShort
+import com.erl.gaitkeeper.logic.VisitContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.Instant
+
+enum class Tab(val label: String) {
+    PATIENTS("Patients"), GAIT("Gait"), CONF("Conformation"), PALP("Palpation"),
+    ROM("ROM"), TX("Treatment"), TRENDS("Trends"), REPORT("Report"),
+}
+
+enum class PalpView { LATERAL, VENTRAL, TENDONS }
+enum class RomView { LATERAL, DORSAL }
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    private val store = PatientStore(app.filesDir)
+    private val brandStore = BrandStore(app)
+
+    var patients by mutableStateOf<List<Patient>>(emptyList()); private set
+    var loaded by mutableStateOf(false); private set
+
+    /** The open patient, their saved visits, the visit used for comparisons and today's form. */
+    var patient by mutableStateOf<Patient?>(null); private set
+    var saved by mutableStateOf<List<Visit>>(emptyList()); private set
+    var prev by mutableStateOf(Visit()); private set
+    var cur by mutableStateOf(Visit()); private set
+
+    var tab by mutableStateOf(Tab.PATIENTS)
+    var message by mutableStateOf("")
+    var confirmDelete by mutableStateOf("")
+    var celebration by mutableStateOf<String?>(null)
+    var brand by mutableStateOf(Brand()); private set
+
+    /** Bumped whenever a visit's data changes, so the Report tab knows to regenerate. */
+    var revision by mutableIntStateOf(0); private set
+
+    // view selections (mirror the prototype's globals)
+    var palpView by mutableStateOf(PalpView.LATERAL)
+    var palpSide by mutableStateOf("L")
+    var palpSel by mutableStateOf("thoracic")
+    var ventralSel by mutableStateOf("p_h_pec_L")
+    var tendonLimb by mutableStateOf("LF")
+    var tendonSel by mutableStateOf("DDFT")
+    var romView by mutableStateOf(RomView.LATERAL)
+    var romSide by mutableStateOf("L")
+    var romSel by mutableStateOf("shoulder")
+    var dorsalSel by mutableStateOf("p_e_c12_L")
+    var confSide by mutableStateOf("L")
+    var confSel by mutableStateOf("neck")
+    var trendModality by mutableStateOf("")
+
+    val ctx get() = VisitContext(patient, saved, prev, cur)
+    val allVisits get() = saved + cur
+
+    init {
+        brand = brandStore.load()
+        viewModelScope.launch {
+            patients = withContext(Dispatchers.IO) { store.load() }
+            loaded = true
+        }
+    }
+
+    private fun persist(list: List<Patient>) {
+        patients = list
+        viewModelScope.launch(Dispatchers.IO) { store.saveAll(list) }
+    }
+
+    // ------------------------------------------------------------ patients
+
+    fun createPatient(name: String, owner: String, age: String, breed: String, disc: String, sex: String): Boolean {
+        if (name.isBlank()) {
+            message = "Please enter the horse’s name first."
+            return false
+        }
+        val p = Patient(
+            id = "p" + System.currentTimeMillis(), name = name.trim(), owner = owner.trim(), age = age.trim(),
+            breed = breed.trim(), disc = disc.trim(), sex = sex, upd = System.currentTimeMillis(),
+        )
+        persist(patients + p)
+        patient = p
+        saved = emptyList()
+        prev = Visit()
+        cur = Visit(d = todayShort())
+        message = ""
+        revision++
+        tab = Tab.GAIT
+        return true
+    }
+
+    fun updatePatientDetails(id: String, name: String, owner: String, age: String, breed: String, disc: String, sex: String) {
+        if (name.isBlank()) return
+        val list = patients.map {
+            if (it.id == id) it.copy(name = name.trim(), owner = owner.trim(), age = age.trim(), breed = breed.trim(), disc = disc.trim(), sex = sex, upd = System.currentTimeMillis()) else it
+        }
+        persist(list)
+        if (patient?.id == id) patient = list.first { it.id == id }
+        revision++
+    }
+
+    fun openPatient(id: String) {
+        val p = patients.firstOrNull { it.id == id } ?: return
+        open(p)
+    }
+
+    fun openDemo() = open(Demo.patient)
+
+    private fun open(p: Patient) {
+        patient = p
+        saved = p.visits
+        startVisit()
+        message = ""
+        confirmDelete = ""
+        tab = Tab.GAIT
+    }
+
+    /** Carry-forward: copy the last visit's scores and findings; modalities, notes and extra limbs start empty. */
+    private fun startVisit() {
+        val last = saved.lastOrNull()
+        prev = last ?: Visit()
+        cur = last?.copy(m = emptyList(), n = "", cn = "", x = emptyMap(), iso = null, d = todayShort())
+            ?: Visit(d = todayShort())
+        revision++
+    }
+
+    fun closePatient() {
+        patient = null
+        saved = emptyList()
+        prev = Visit()
+        cur = Visit()
+        tab = Tab.PATIENTS
+    }
+
+    fun requestDelete(id: String) {
+        if (confirmDelete == id) {
+            persist(patients.filter { it.id != id })
+            confirmDelete = ""
+            message = "Patient deleted."
+        } else confirmDelete = id
+    }
+
+    fun saveVisit() {
+        val p = patient ?: return
+        val v = cur.copy(iso = Instant.now().toString())
+        if (p.demo) {
+            message = "Demo visit not stored. The form is reset for the next patient."
+        } else {
+            val updated = p.copy(visits = p.visits + v, upd = System.currentTimeMillis())
+            persist(patients.map { if (it.id == p.id) updated else it }.let { l -> if (l.any { it.id == p.id }) l else l + updated })
+            message = "Saved ${p.name} (visit ${updated.visits.size}). The form is ready for the next patient."
+            celebration = Celebrations.pick(p)
+        }
+        closePatient()
+    }
+
+    // ------------------------------------------------------------ editing today's visit
+
+    private fun edit(f: (Visit) -> Visit) {
+        cur = f(cur)
+        revision++
+    }
+
+    /** Tap a score: set it, or clear it if it is already set (as in the prototype). */
+    fun toggleScore(key: String, value: Int) = edit { v ->
+        v.copy(s = if (v.s[key] == value) v.s - key else v.s + (key to value))
+    }
+
+    fun setScore(key: String, value: Int) = edit { v -> v.copy(s = v.s + (key to value)) }
+
+    fun toggleTag(key: String) = edit { v -> v.copy(t = v.t + (key to !v.on(key))) }
+
+    fun setTag(key: String, on: Boolean) = edit { v -> v.copy(t = v.t + (key to on)) }
+
+    fun togglePace(key: String, pace: String) = edit { v ->
+        v.copy(pc = v.pc + (key to if (v.pc[key] == pace) "" else pace))
+    }
+
+    fun addExtra(key: String) = edit { v -> v.copy(x = v.x + (key to (v.x[key].orEmpty() + Extra()))) }
+
+    private fun editExtra(key: String, i: Int, f: (Extra) -> Extra) = edit { v ->
+        val list = v.x[key].orEmpty().toMutableList()
+        if (i in list.indices) list[i] = f(list[i])
+        v.copy(x = v.x + (key to list))
+    }
+
+    fun setExtraLimb(key: String, i: Int, limb: String) = editExtra(key, i) { it.copy(l = if (it.l == limb) "" else limb) }
+    fun setExtraScore(key: String, i: Int, s: Int) = editExtra(key, i) { it.copy(s = s) }
+    fun toggleExtraFinding(key: String, i: Int, f: String) = editExtra(key, i) { it.copy(f = it.f + (f to (it.f[f] != true))) }
+    fun removeExtra(key: String, i: Int) = edit { v ->
+        v.copy(x = v.x + (key to v.x[key].orEmpty().filterIndexed { j, _ -> j != i }))
+    }
+
+    fun toggleModality(m: String) = edit { v -> v.copy(m = if (m in v.m) v.m - m else v.m + m) }
+    fun setTreatmentNotes(t: String) = edit { it.copy(n = t) }
+    fun setConfNotes(t: String) = edit { it.copy(cn = t) }
+
+    // ------------------------------------------------------------ branding
+
+    fun updateBrand(b: Brand) {
+        brand = b
+        brandStore.save(b)
+    }
+
+    // ------------------------------------------------------------ backup
+
+    fun backupJson(): String = Json.backup(patients)
+
+    fun backupFileName() = "equine-physio-backup-" + java.time.LocalDate.now() + ".json"
+
+    fun exportTo(uri: Uri) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            message = try {
+                withContext(Dispatchers.IO) {
+                    ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(backupJson().toByteArray()) }
+                }
+                val n = patients.count { !it.demo }
+                "Backup saved: $n patient${if (n == 1) "" else "s"}. Keep it somewhere safe; it is plain text."
+            } catch (e: Exception) {
+                "Could not create the file."
+            }
+        }
+    }
+
+    fun importFrom(uri: Uri) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            message = try {
+                val text = withContext(Dispatchers.IO) {
+                    ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                }
+                importText(text)
+            } catch (e: Exception) {
+                "That file could not be read as a backup."
+            }
+        }
+    }
+
+    fun importText(text: String): String {
+        val incoming = Json.parseBackup(text)
+        val (merged, n) = mergePatients(patients, incoming)
+        if (n > 0) persist(merged)
+        return "Imported $n patient${if (n == 1) "" else "s"}" +
+            if (incoming.size > n) " (${incoming.size - n} already up to date)." else "."
+    }
+}
