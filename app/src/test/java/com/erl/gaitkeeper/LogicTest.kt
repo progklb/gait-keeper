@@ -226,4 +226,13 @@ class LogicTest {
         val back = Json.visitFromJson(Json.visitToJson(v))
         assertEquals(v.pt, back.pt); assertEquals(v.po, back.po)
     }
+
+    @Test fun planRepsAndSets() {
+        val v = Visit(pl = listOf("Carrot stretches", "Poles"), pr = mapOf("Carrot stretches" to "5", "Poles" to "each side"), ps = mapOf("Carrot stretches" to "3"), po = mapOf("Carrot stretches" to "daily"))
+        assertEquals("Carrot stretches: 3 sets of 5 reps, daily", v.planLine("Carrot stretches"))
+        assertEquals("Poles: each side", v.planLine("Poles"))
+        assertEquals("1 set of 1 rep", Visit(pr = mapOf("x" to "1"), ps = mapOf("x" to "1")).planLine("x").substringAfter(": "))
+        val back = Json.visitFromJson(Json.visitToJson(v))
+        assertEquals(v.pr, back.pr); assertEquals(v.ps, back.ps)
+    }
 }

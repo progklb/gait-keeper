@@ -57,6 +57,8 @@ class PlanStore(context: Context) {
 
         /** Quick picks for how long and how often; any text can also be typed. */
         val HOW_LONG = listOf("5 min", "10 min", "15 min", "20 min", "30 min", "1 week", "2 weeks")
+        val REPS = listOf("3", "5", "8", "10", "15", "20")
+        val SETS = listOf("1", "2", "3", "4")
         val HOW_OFTEN = listOf("daily", "twice daily", "every other day", "3× a week", "before work", "after work")
 
         val DEFAULTS = listOf(

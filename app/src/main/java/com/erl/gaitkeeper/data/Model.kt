@@ -15,7 +15,7 @@ data class Extra(val l: String = "", val s: Int? = null, val f: Map<String, Bool
  * m = modalities, n = treatment notes, cn = conformation notes, pc = circle pace.
  * Added by the Android app (older apps and the web prototype ignore them):
  * pl = plan items picked from the plan library, rc = re-check date (yyyy-MM-dd),
- * pt / po = how long / how often for a plan item (keyed by the item's text).
+ * pt / po / pr / ps = how long / how often / reps / sets for a plan item (keyed by the item's text).
  */
 data class Visit(
     val d: String = "",
@@ -31,10 +31,21 @@ data class Visit(
     val rc: String = "",
     val pt: Map<String, String> = emptyMap(),
     val po: Map<String, String> = emptyMap(),
+    val pr: Map<String, String> = emptyMap(),
+    val ps: Map<String, String> = emptyMap(),
 ) {
     /** A plan item with its dose, e.g. "Hand walk: 10 min, daily". */
     fun planLine(item: String): String {
-        val dose = listOfNotNull(pt[item]?.trim()?.ifEmpty { null }, po[item]?.trim()?.ifEmpty { null })
+        fun get(m: Map<String, String>) = m[item]?.trim()?.ifEmpty { null }
+        // a bare number gets its unit: "3" sets, "5" reps -> "3 sets of 5 reps"
+        fun unit(v: String?, one: String, many: String) = v?.let { if (it.all(Char::isDigit)) "$it ${if (it == "1") one else many}" else it }
+        val sets = unit(get(ps), "set", "sets")
+        val reps = unit(get(pr), "rep", "reps")
+        val sr = when {
+            sets != null && reps != null -> "$sets of $reps"
+            else -> sets ?: reps
+        }
+        val dose = listOfNotNull(sr, get(pt), get(po))
         return if (dose.isEmpty()) item else item + ": " + dose.joinToString(", ")
     }
 
@@ -71,7 +82,7 @@ fun recheckLabel(iso: String): String = try {
  * pace. Modalities, notes, extra limbs, plan and re-check date start empty.
  */
 fun carryForward(last: Visit?, today: String): Visit =
-    last?.copy(m = emptyList(), n = "", cn = "", x = emptyMap(), iso = null, d = today, pl = emptyList(), rc = "", pt = emptyMap(), po = emptyMap()) ?: Visit(d = today)
+    last?.copy(m = emptyList(), n = "", cn = "", x = emptyMap(), iso = null, d = today, pl = emptyList(), rc = "", pt = emptyMap(), po = emptyMap(), pr = emptyMap(), ps = emptyMap()) ?: Visit(d = today)
 
 // ---------------------------------------------------------------- JSON (prototype-compatible)
 
@@ -107,6 +118,8 @@ object Json {
         if (v.rc.isNotBlank()) put("rc", v.rc)
         if (v.pt.isNotEmpty()) put("pt", JSONObject(v.pt))
         if (v.po.isNotEmpty()) put("po", JSONObject(v.po))
+        if (v.pr.isNotEmpty()) put("pr", JSONObject(v.pr))
+        if (v.ps.isNotEmpty()) put("ps", JSONObject(v.ps))
     }
 
     fun visitFromJson(o: JSONObject): Visit {
@@ -148,6 +161,7 @@ object Json {
             pl = o.optJSONArray("pl")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
             rc = o.optString("rc", ""),
             pt = strMap(o.optJSONObject("pt")), po = strMap(o.optJSONObject("po")),
+            pr = strMap(o.optJSONObject("pr")), ps = strMap(o.optJSONObject("ps")),
         )
     }
 
