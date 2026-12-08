@@ -109,6 +109,32 @@ fun GaitScreen(vm: AppViewModel) {
             TextButton({ vm.addExtra(g.key) }, Modifier.padding(top = 4.dp)) { Text("+ Add another limb") }
         }
     }
+    GaitGradeGuide()
+}
+
+private val AAEP_GRADES = listOf(
+    "Sound. No lameness seen under any circumstances.",
+    "Hard to see and not consistent, whatever the conditions (ridden, circling, slopes, hard ground).",
+    "Hard to see at walk or trot in a straight line, but consistent in certain conditions (ridden, circling, slopes, hard ground).",
+    "Consistently seen at trot under all conditions.",
+    "Obvious at walk.",
+    "Bears minimal weight when moving or standing, or cannot move at all.",
+)
+
+@Composable
+private fun GaitGradeGuide() {
+    val gk = LocalGk.current
+    SectionCard("Grading guide", "AAEP lameness scale, 0 to 5.") {
+        AAEP_GRADES.forEachIndexed { grade, text ->
+            Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+                Box(
+                    Modifier.width(28.dp).background(gk.accent2.copy(alpha = 0.15f), MaterialTheme.shapes.small).padding(vertical = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("$grade", style = MaterialTheme.typography.labelLarge, color = gk.accent2) }
+                Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 12.dp))
+            }
+        }
+    }
 }
 
 // ============================================================== Conformation
