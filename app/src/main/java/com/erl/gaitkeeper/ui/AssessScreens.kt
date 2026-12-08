@@ -392,8 +392,9 @@ private fun PlanDose(vm: AppViewModel, item: String) {
             Text(item, style = MaterialTheme.typography.titleSmall)
             BoxWithConstraints {
                 val wide = maxWidth >= 600.dp
+                val longOnly = PlanStore.LONG_ONLY[item]
                 val long: @Composable (Modifier) -> Unit = { m ->
-                    DoseField("How long", cur.pt[item].orEmpty(), PlanStore.HOW_LONG, { vm.setPlanLong(item, it) }, m)
+                    DoseField("How long", cur.pt[item].orEmpty(), longOnly ?: PlanStore.HOW_LONG, { vm.setPlanLong(item, it) }, m)
                 }
                 val often: @Composable (Modifier) -> Unit = { m ->
                     DoseField("How often", cur.po[item].orEmpty(), PlanStore.HOW_OFTEN, { vm.setPlanOften(item, it) }, m)
@@ -405,7 +406,8 @@ private fun PlanDose(vm: AppViewModel, item: String) {
                     DoseField("Sets", cur.ps[item].orEmpty(), PlanStore.SETS, { vm.setPlanSets(item, it) }, m)
                 }
                 val withReps = item in PlanStore.WITH_REPS
-                if (wide) Column {
+                if (longOnly != null) long(Modifier.fillMaxWidth(if (wide) 0.5f else 1f))
+                else if (wide) Column {
                     if (withReps) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { reps(Modifier.weight(1f)); sets(Modifier.weight(1f)) }
                     Row(Modifier.padding(top = if (withReps) 8.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) { long(Modifier.weight(1f)); often(Modifier.weight(1f)) }
                 } else Column {
@@ -475,7 +477,7 @@ private fun PlanCard(vm: AppViewModel) {
             Muted("Tap an item to remove it from your list. Past reports are not affected.", Modifier.padding(top = 6.dp))
         } else {
             ChipFlow(vm.planLibrary, { it in cur.pl }, { vm.togglePlan(it) })
-            cur.pl.forEach { item -> PlanDose(vm, item) }
+            cur.pl.filter { it !in PlanStore.NO_DOSE }.forEach { item -> PlanDose(vm, item) }
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
             OutlinedTextField(

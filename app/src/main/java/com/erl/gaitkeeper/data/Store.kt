@@ -66,6 +66,8 @@ class PlanStore(context: Context) {
         /** Earlier default names, renamed now that how long / how often are set per visit. */
         private val RENAMED = mapOf("Hand walking 10–15 min daily" to "Hand walk", "Carrot stretches daily" to "Carrot stretches",
             "Raised pole work" to "Raised walk poles",
+            "Lunge walk and trot, both reins" to "Long line",
+            "Rest for a few days, then light work" to "Rest",
         )
 
         /** Quick picks for how long and how often; any text can also be typed. */
@@ -77,9 +79,15 @@ class PlanStore(context: Context) {
         /** Exercises that take reps and sets; other items only take how long / how often. */
         val WITH_REPS = setOf("Carrot stretches", "Raised walk poles", "Tummy lift", "Shoulder circles", "Hind leg circles")
 
+        /** Advice items with no dose boxes at all. */
+        val NO_DOSE = setOf("Check saddle fit", "Farrier review", "Vet check advised")
+
+        /** Items that only take "How long", with their own quick picks. */
+        val LONG_ONLY = mapOf("Rest" to listOf("1 day", "3 days", "1 week"))
+
         val DEFAULTS = listOf(
             "Hand walk", "Carrot stretches", "Raised walk poles", "Tummy lift", "Shoulder circles", "Hind leg circles", "In-hand hill work",
-            "Lunge walk and trot, both reins", "Light hacking only", "Rest for a few days, then light work",
+            "Long line", "Light hacking only", "Rest",
             "Return to normal work", "Cold hose after work", "Check saddle fit", "Farrier review", "Vet check advised",
         )
     }
