@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The ERL logo (1006 x 944) centred in the 66dp safe zone of a 108dp adaptive icon. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/erl_logo"
+    android:insetLeft="20dp"
+    android:insetRight="20dp"
+    android:insetTop="22.7dp"
+    android:insetBottom="22.7dp" />
