@@ -49,6 +49,14 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.erl.gaitkeeper.AppViewModel
 import com.erl.gaitkeeper.data.Patient
+import com.erl.gaitkeeper.data.recheckLabel
+import com.erl.gaitkeeper.logic.Progress
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
 import java.io.File
 
 private val SEXES = listOf("mare" to "Mare", "gelding" to "Gelding", "stallion" to "Stallion", "" to "Not set")
@@ -61,11 +69,11 @@ fun PatientsScreen(vm: AppViewModel) {
     BoxWithConstraints {
         if (maxWidth >= 760.dp) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1.2f)) { SavedPatients(vm) }
+                Column(Modifier.weight(1.2f)) { DueRecheck(vm); SavedPatients(vm) }
                 Column(Modifier.weight(1f)) { NewPatient(vm); BackupCard(vm) }
             }
         } else {
-            Column { SavedPatients(vm); NewPatient(vm); BackupCard(vm) }
+            Column { DueRecheck(vm); SavedPatients(vm); NewPatient(vm); BackupCard(vm) }
         }
     }
 }
@@ -108,15 +116,57 @@ private fun NewPatient(vm: AppViewModel) {
     }
 }
 
+/** Horses whose re-check is overdue or due in the next two weeks. Hidden when there are none. */
+@Composable
+private fun DueRecheck(vm: AppViewModel) {
+    val due = Progress.dueSoon(vm.patients)
+    if (due.isEmpty()) return
+    val gk = LocalGk.current
+    SectionCard("Due for re-check", "Horses you asked to see again in the next two weeks.") {
+        due.forEachIndexed { i, (p, d) ->
+            if (i > 0) HorizontalDivider(color = gk.line)
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(p.name, style = MaterialTheme.typography.titleSmall)
+                    val date = recheckLabel(p.visits.last().rc)
+                    val whenTxt = when {
+                        d < 0 -> "Overdue by ${-d} day${if (d == -1L) "" else "s"} ($date)"
+                        d == 0L -> "Due today"
+                        d == 1L -> "Due tomorrow ($date)"
+                        else -> "Due in $d days ($date)"
+                    }
+                    Text(
+                        whenTxt + if (p.owner.isNotBlank()) " · ${p.owner}" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (d < 0) gk.accent2 else gk.muted, fontWeight = if (d <= 0) FontWeight.SemiBold else null,
+                    )
+                }
+                TextButton({ vm.openPatient(p.id) }) { Text("Open") }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SavedPatients(vm: AppViewModel) {
     var editing by remember { mutableStateOf<Patient?>(null) }
-    val list = vm.patients.sortedByDescending { it.upd }
+    var query by remember { mutableStateOf("") }
+    val all = vm.patients.sortedByDescending { it.upd }
+    val list = all.filter { Progress.matches(it, query) }
     SectionCard(
         "Saved patients",
         if (!vm.loaded) "Loading saved patients…" else "Saved on this device only and works without signal. Export a backup regularly.",
     ) {
-        if (vm.loaded && list.isEmpty()) EmptyStable()
+        if (all.isNotEmpty()) {
+            OutlinedTextField(
+                query, { query = it }, Modifier.fillMaxWidth().padding(bottom = 4.dp), singleLine = true,
+                placeholder = { Text("Search by horse, owner, breed or discipline") },
+                leadingIcon = { Icon(Icons.Filled.Search, null) },
+                trailingIcon = { if (query.isNotEmpty()) TextButton({ query = "" }) { Text("Clear") } },
+            )
+            if (list.isEmpty()) Muted("No patients match “${query.trim()}”.", Modifier.padding(vertical = 8.dp))
+        }
+        if (vm.loaded && all.isEmpty()) EmptyStable()
         list.forEachIndexed { i, p ->
             if (i > 0) HorizontalDivider(color = LocalGk.current.line)
             PatientRow(vm, p) { editing = p }
@@ -134,7 +184,18 @@ private fun PatientRow(vm: AppViewModel, p: Patient, onEdit: () -> Unit) {
     val n = p.visits.size
     val confirming = vm.confirmDelete == p.id
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-        Text(p.name, style = MaterialTheme.typography.titleMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(p.name, style = MaterialTheme.typography.titleMedium)
+            val streak = Progress.mendStreak(p.visits)
+            if (streak > 0) {
+                Text(
+                    "On the mend" + if (streak > 1) " · $streak visits in a row" else "",
+                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
         val sub = listOf(p.details, if (p.owner.isNotBlank()) "Owner: ${p.owner}" else "").filter { it.isNotEmpty() }.joinToString(" · ")
         if (sub.isNotEmpty()) Muted(sub)
         Muted("$n visit${if (n == 1) "" else "s"}${if (n > 0) " · last ${p.visits.last().d}" else ""}")

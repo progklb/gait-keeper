@@ -203,4 +203,18 @@ class LogicTest {
         assertTrue(next.pl.isEmpty() && next.rc.isEmpty())
         assertFalse(Json.visitToJson(Visit()).has("pl"))
     }
+
+    @Test fun mendStreakDueSoonAndSearch() {
+        val vs = listOf(Visit(s = mapOf("trotS" to 3)), Visit(s = mapOf("trotS" to 2)), Visit(s = mapOf("trotS" to 1, "cervL" to 3)))
+        assertEquals(2, com.erl.gaitkeeper.logic.Progress.mendStreak(vs))
+        assertEquals(0, com.erl.gaitkeeper.logic.Progress.mendStreak(vs.reversed()))
+        val today = java.time.LocalDate.of(2026, 12, 8)
+        val a = horse.copy(id = "a", visits = listOf(Visit(rc = "2026-12-05")))
+        val b = horse.copy(id = "b", visits = listOf(Visit(rc = "2026-12-30")))
+        val c = horse.copy(id = "c", visits = listOf(Visit(rc = "2026-12-10")))
+        val due = com.erl.gaitkeeper.logic.Progress.dueSoon(listOf(a, b, c), today)
+        assertEquals(listOf("a" to -3L, "c" to 2L), due.map { it.first.id to it.second })
+        assertTrue(com.erl.gaitkeeper.logic.Progress.matches(horse, horse.name.uppercase()))
+        assertFalse(com.erl.gaitkeeper.logic.Progress.matches(horse, "zzzz"))
+    }
 }
