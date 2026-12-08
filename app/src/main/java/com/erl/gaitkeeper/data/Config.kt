@@ -10,14 +10,14 @@ package com.erl.gaitkeeper.data
  */
 object Cfg {
     // ---- finding lists ----
-    val TAGS = listOf("heat", "swelling", "spasm", "trigger point", "taut band", "hypertoned", "hypotoned")
-    val TAIL_TAGS = listOf("heat", "swelling", "hypotoned")
+    val TAGS = listOf("heat", "swelling", "spasm", "trigger point", "taut band", "hypertoned", "hypotoned", "cut/wound")
+    val TAIL_TAGS = listOf("heat", "swelling", "hypotoned", "cut/wound")
     val OBS = listOf("head nod", "hip hike", "short stride", "toe drag", "narrow hoof placement", "wide hoof placement")
     val OBSR = listOf("resists", "hollows back", "drags hoof", "uneven steps")
     val DTAGS = listOf("heat", "swelling", "thickening")
     val TCF = listOf("painful on mobilisation", "asymmetry higher", "asymmetry cranial displacement", "asymmetry caudal displacement")
     val SIF = listOf("clunk", "pain on compression testing", "heat", "swelling")
-    val TTAGS = listOf("heat", "swelling", "thickening", "pain on stretch")
+    val TTAGS = listOf("heat", "swelling", "thickening", "pain on stretch", "cut/wound")
     val ENDF = listOf("soft", "firm", "painful", "crepitus")
     val FT = listOf("upright pastern", "long sloping pastern", "short pastern", "toe-in", "toe-out", "under-run heels", "long toe", "sheared heel", "wall flare", "boxy")
     val MODS = listOf("PEMF", "Tape", "Manual Therapy", "Cupping", "Shockwave", "Laser", "TENS", "Equissage")
