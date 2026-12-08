@@ -141,11 +141,12 @@ private fun Header(vm: AppViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(
                 painterResource(R.drawable.erl_logo), "ERL logo",
-                Modifier.size(48.dp).graphicsLayer { rotationZ = spin.value; scaleX = 1f + spin.value / -400f; scaleY = scaleX },
+                Modifier.size(56.dp).graphicsLayer { rotationZ = spin.value; scaleX = 1f + spin.value / -400f; scaleY = scaleX },
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Gait Keeper", style = MaterialTheme.typography.titleLarge, color = gk.onHeader)
+                Text("by Equine Rehab Lab", style = MaterialTheme.typography.labelMedium, color = gk.onHeader.copy(alpha = 0.9f))
                 val p = vm.patient
                 AnimatedContent(p?.id to vm.saved.size, label = "sub") { _ ->
                     Text(
