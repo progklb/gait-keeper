@@ -99,112 +99,152 @@ object Reports {
 
     // ------------------------------------------------------------------ clinical report
 
+    /**
+     * Condensed clinical report for vets: key findings first, then one line per gait row
+     * that showed something, and palpation / ROM grouped onto a few lines.
+     */
     fun clinical(ctx: VisitContext): String {
         val cur = ctx.cur
         val c = cur.s
         val p = ctx.prev.s
         val first = ctx.isFirst
         val out = mutableListOf<String>()
-        fun cmp(a: Int, b: Int) = if (a < b) "improved from" else if (a > b) "worse than" else "unchanged from"
+        fun was(k: String, v: Int): String { val pv = p[k] ?: 0; return if (!first && v != pv) " (was $pv)" else "" }
+        fun tagged(list: List<String>, k: String) = list.filter { cur.on("$k|$it") }.let { if (it.isEmpty()) "" else " [${it.joinToString(", ")}]" }
 
         out += "PHYSIOTHERAPY REPORT – ${ctx.patient?.name.orEmpty()}, ${cur.d}\n"
-        out += "GAIT"
+        out += "Gait graded /5; palpation and mobilisation /3" + (if (first) "." else "; (was n) = last visit.")
+
+        // ---- key findings
+        val key = mutableListOf<String>()
+        val tot = { o: Map<String, Int> -> listOf("walk", "trotS", "lungeL", "lungeR").sumOf { o[it] ?: 0 } }
+        if (!first) {
+            val a = tot(p); val b = tot(c)
+            key += "- Overall lameness " + (if (b < a) "improved" else if (b > a) "worse" else "unchanged") + " since last visit (total $a → $b)."
+        }
         for (g in Cfg.GR) {
             val sv = c[g.key] ?: continue
-            val o = ((g.obs ?: Cfg.OBS) + listOf("dishing", "hock wobble") + Cfg.LIMB_KEYS).filter { cur.on("${g.key}|$it") }
+            if (sv < 2) continue
+            val limbs = Cfg.LIMB_KEYS.filter { cur.on("${g.key}|$it") }
+            key += "- ${g.label}: $sv/5" + (if (limbs.isNotEmpty()) " ${limbs.joinToString("/")}" else "") +
+                (pattern(cur, g.key)?.let { " (${it.cls} ${it.term})" } ?: "") + "."
+        }
+        val sorePalp = palpationAreas().mapNotNull { (k, label) -> (c[k] ?: 0).takeIf { it >= 2 }?.let { "$label $it/3" } }
+        if (sorePalp.isNotEmpty()) key += "- Palpation ≥2/3: ${sorePalp.joinToString(", ")}."
+        val tendons = Cfg.LIMBS.flatMap { l -> Cfg.TS.mapNotNull { s -> (c["p_t_${l.key}_${s.key}"] ?: 0).takeIf { it >= 1 }?.let { "${l.key} ${s.key} $it/3" } } }
+        if (tendons.isNotEmpty()) key += "- Tendon/ligament pain: ${tendons.joinToString(", ")}."
+        out += ""
+        out += "KEY FINDINGS"
+        out += if (key.isEmpty()) listOf("- No significant findings.") else key
+
+        // ---- gait
+        out += ""
+        out += "GAIT"
+        val sound = mutableListOf<String>()
+        for (g in Cfg.GR) {
+            val sv = c[g.key] ?: continue
+            val limbs = Cfg.LIMB_KEYS.filter { cur.on("${g.key}|$it") }
+            val obs = ((g.obs ?: Cfg.OBS) + listOf("dishing", "hock wobble")).filter { cur.on("${g.key}|$it") }
+            val extras = cur.x[g.key].orEmpty().filter { it.l.isNotEmpty() && it.s != null }.map { e ->
+                val f = e.f.filterValues { it }.keys
+                "${e.l} ${e.s}/5" + if (f.isNotEmpty()) " (${f.joinToString(", ")})" else ""
+            }
+            val pv = p[g.key]
+            val change = if (!first && pv != null) {
+                if (sv < pv) " (improved from $pv/5)" else if (sv > pv) " (worse from $pv/5)" else " (unchanged)"
+            } else ""
+            if (sv == 0 && limbs.isEmpty() && obs.isEmpty() && extras.isEmpty()) {
+                sound += g.label.replaceFirstChar { it.lowercase() } + change.takeIf { it.contains("improved") }.orEmpty()
+                continue
+            }
             val pace = cur.pc[g.key].orEmpty()
             val sb = StringBuilder("- ${g.label}${if (pace.isNotEmpty()) " ($pace)" else ""}: $sv/5")
-            val pv = p[g.key]
-            if (!first && pv != null) sb.append(" (${cmp(sv, pv)} $pv/5 last visit)")
-            if (o.isNotEmpty()) sb.append("; ${o.joinToString(", ")}")
-            cur.x[g.key].orEmpty().filter { it.l.isNotEmpty() && it.s != null }.forEach { e ->
-                sb.append("; also ${e.l} ${e.s}/5")
-                val f = e.f.filterValues { it }.keys
-                if (f.isNotEmpty()) sb.append(" (${f.joinToString(", ")})")
-            }
+            if (limbs.isNotEmpty()) sb.append(" ${limbs.joinToString("/")}")
+            sb.append(change)
+            if (extras.isNotEmpty()) sb.append("; also ${extras.joinToString(", ")}")
+            if (obs.isNotEmpty()) sb.append("; ${obs.joinToString(", ")}")
             pattern(cur, g.key)?.let { sb.append(" (${it.cls} ${it.term})") }
             out += "$sb."
         }
+        if (sound.isNotEmpty()) out += "- Sound: ${sound.joinToString(", ")}."
 
+        // ---- palpation
         out += ""
         out += "PALPATION"
         var any = false
-        for (r in Cfg.REG) for (sd in listOf("L", "R")) {
-            val k = "p_${r.key}_$sd"
-            val v = c[k] ?: 0
-            val pv = p[k] ?: 0
-            val t = Cfg.TAGS.filter { cur.on("$k|$it") }
-            if (v != 0 || t.isNotEmpty()) {
-                any = true
-                out += "- ${Cfg.sideName(sd)} ${r.label.lowercase()}: ${listOf("no", "mild", "moderate", "marked")[v.coerceIn(0, 3)]} tenderness ($v/3)" +
-                    (if (!first && v != pv) ", ${cmp(v, pv)} $pv/3" else "") +
-                    (if (t.isNotEmpty()) "; ${t.joinToString(", ")}" else "") + "."
+        for (sd in listOf("L", "R")) {
+            val items = Cfg.REG.mapNotNull { r ->
+                val k = "p_${r.key}_$sd"
+                val v = c[k] ?: 0
+                val t = tagged(Cfg.TAGS, k)
+                if (v == 0 && t.isEmpty()) null else "${r.label} $v/3${was(k, v)}$t"
+            }
+            if (items.isNotEmpty()) { any = true; out += "- ${Cfg.sideName(sd)} side: ${items.joinToString("; ")}." }
+        }
+        val spinal = (Cfg.EPAX.map { Triple("p_e_${it.id}_", it, it.tags ?: Cfg.DTAGS) } + Cfg.HYP.map { Triple("p_h_${it.id}_", it, Cfg.TAGS) })
+            .flatMap { (pre, r, tags) ->
+                r.sides.mapNotNull { sd ->
+                    val k = pre + sd
+                    val v = c[k] ?: 0
+                    val t = tagged(tags, k)
+                    if (v == 0 && t.isEmpty()) null
+                    else "${if (sd == "C") r.long else Cfg.sideName(sd) + " " + r.long} $v/3${was(k, v)}$t"
+                }
+            }
+        if (spinal.isNotEmpty()) { any = true; out += "- Dorsal / ventral: ${spinal.joinToString("; ")}." }
+        val tend = Cfg.LIMBS.flatMap { l ->
+            Cfg.TS.mapNotNull { s ->
+                val k = "p_t_${l.key}_${s.key}"
+                val v = c[k] ?: 0
+                val t = tagged(Cfg.TTAGS, k)
+                if (v == 0 && t.isEmpty()) null else "${l.key} ${s.key} $v/3${was(k, v)}$t"
             }
         }
-        val spinal = Cfg.EPAX.map { Triple("p_e_${it.id}_", it, it.tags ?: Cfg.DTAGS) } +
-            Cfg.HYP.map { Triple("p_h_${it.id}_", it, Cfg.TAGS) }
-        for ((pre, r, tags) in spinal) for (sd in r.sides) {
-            val k = pre + sd
-            val v = c[k] ?: 0
-            val pv = p[k] ?: 0
-            val t = tags.filter { cur.on("$k|$it") }
-            if (v != 0 || t.isNotEmpty()) {
-                any = true
-                out += "- ${if (sd == "C") r.long else Cfg.sideName(sd) + " " + r.long.lowercase()}: $v/3" +
-                    (if (!first && v != pv) ", ${cmp(v, pv)} $pv/3" else "") +
-                    (if (t.isNotEmpty()) "; ${t.joinToString(", ")}" else "") + "."
-            }
-        }
-        for (l in Cfg.LIMBS) for (s in Cfg.TS) {
-            val k = "p_t_${l.key}_${s.key}"
-            val v = c[k] ?: 0
-            val pv = p[k] ?: 0
-            val t = Cfg.TTAGS.filter { cur.on("$k|$it") }
-            if (v != 0 || t.isNotEmpty()) {
-                any = true
-                out += "- ${l.label} ${s.key}: $v/3 pain on palpation" +
-                    (if (!first && v != pv) ", ${cmp(v, pv)} $pv/3" else "") +
-                    (if (t.isNotEmpty()) "; ${t.joinToString(", ")}" else "") + "."
-            }
-        }
-        if (!any) out += "- No findings recorded."
+        if (tend.isNotEmpty()) { any = true; out += "- Tendons / ligaments: ${tend.joinToString("; ")}." }
+        if (!any) out += "- No findings."
 
+        // ---- range of motion
         out += ""
         out += "RANGE OF MOTION"
-        for (x in listOf("L", "R")) {
-            val cv = c["cerv$x"]
-            val pv = p["cerv$x"]
-            out += "- Cervical flexion ${if (x == "L") "left" else "right"}: nose reaches ${cerv(cv) ?: "n/a"}" +
-                (if (!first && pv != cv) " (previously ${cerv(pv) ?: "n/a"})" else "") + "."
+        val rom = mutableListOf<String>()
+        val cl = cerv(c["cervL"]); val cr = cerv(c["cervR"])
+        if (cl != null || cr != null) {
+            val pl = cerv(p["cervL"]); val pr = cerv(p["cervR"])
+            rom += "- Cervical flexion, nose reaches: left ${cl ?: "n/a"}, right ${cr ?: "n/a"}" +
+                (if (!first && (pl != cl || pr != cr)) " (was left ${pl ?: "n/a"}, right ${pr ?: "n/a"})" else "") + "."
         }
-        for (j in Cfg.JOINTS) {
+        val joints = Cfg.JOINTS.mapNotNull { j ->
             val a = c[j.key + "L"] ?: 0
             val b = c[j.key + "R"] ?: 0
-            val e = listOf("L", "R").flatMap { x -> Cfg.ENDF.filter { cur.on("${j.key}$x|$it") }.map { (if (x == "L") "left " else "right ") + it } }
-            if (a != 0 || b != 0 || e.isNotEmpty()) {
-                out += "- ${j.label} mobilisation response: left $a/3, right $b/3" +
-                    (if (a != b) " (asymmetry ${abs(a - b)})" else "") +
-                    (if (e.isNotEmpty()) "; end-feel ${e.joinToString(", ")}" else "") + "."
-            }
+            val e = listOf("L", "R").flatMap { x -> Cfg.ENDF.filter { cur.on("${j.key}$x|$it") }.map { "$x $it" } }
+            if (a == 0 && b == 0 && e.isEmpty()) null
+            else "${j.label} L$a R$b" + if (e.isNotEmpty()) " [end-feel ${e.joinToString(", ")}]" else ""
         }
+        if (joints.isNotEmpty()) rom += "- Mobilisation response: ${joints.joinToString("; ")}."
+        out += if (rom.isEmpty()) listOf("- Nothing of note.") else rom
 
+        // ---- conformation
         val conf = mutableListOf<String>()
         for (r in Cfg.CF) {
             val sides = if (r.bilateral) listOf("") else listOf("L", "R")
             for (sd in sides) {
                 val t = r.tags.filter { cur.on("cf_${r.id}$sd|$it") }
-                if (t.isNotEmpty()) conf += "- ${if (r.bilateral) r.label else Cfg.sideName(sd) + " " + r.label.lowercase()}: ${t.joinToString(", ")}."
+                if (t.isNotEmpty()) conf += "${if (r.bilateral) r.label else Cfg.sideName(sd) + " " + r.label.lowercase()}: ${t.joinToString(", ")}"
             }
         }
-        if (cur.cn.isNotBlank()) conf += "Notes: " + cur.cn.trim()
-        if (conf.isNotEmpty()) { out += ""; out += "CONFORMATION"; out += conf }
+        if (conf.isNotEmpty() || cur.cn.isNotBlank()) {
+            out += ""; out += "CONFORMATION"
+            if (conf.isNotEmpty()) out += "- ${conf.joinToString("; ")}."
+            if (cur.cn.isNotBlank()) out += "- Notes: " + cur.cn.trim()
+        }
 
         out += ""
-        out += "TREATMENT TODAY"
+        out += "TREATMENT"
         out += if (cur.m.isNotEmpty()) "- " + cur.m.joinToString(", ") + "." else "- None recorded."
-        if (cur.n.isNotBlank()) { out += ""; out += "Treatment notes: " + cur.n.trim() }
+        if (cur.n.isNotBlank()) out += "- Notes: " + cur.n.trim()
         out += ""
-        out += "PLAN / NOTES\n[Add treatment given, home exercises and re-check date]"
+        out += "PLAN"
+        out += "[Add home exercises and re-check date]"
         return out.joinToString("\n")
     }
 
@@ -241,6 +281,7 @@ object Reports {
         return all
     }
 
+    /** A friendly, first-person note to the owner. Never mentions conformation or machine settings. */
     fun ownerSummary(ctx: VisitContext): String {
         val cur = ctx.cur
         val c = cur.s
@@ -249,8 +290,13 @@ object Reports {
         val pr = Pronouns.of(ctx.patient)
         fun v(k: String) = c[k] ?: 0
         fun pv(k: String) = p[k] ?: 0
-        val name = ctx.patient?.name ?: "the horse"
-        val out = mutableListOf("Here’s a summary of $name’s session today (${cur.d}).")
+        fun lc(s: String) = s.replaceFirstChar { it.lowercase() }
+        val name = ctx.patient?.name ?: "your horse"
+        val ownerFirst = ctx.patient?.owner?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.takeIf { it.isNotEmpty() }
+        val out = mutableListOf(
+            "Hi ${ownerFirst ?: "there"},",
+            "Thanks for having me out to see $name today (${cur.d}). Here’s a quick catch-up on how ${pr.subj} got on.",
+        )
 
         val tot = { o: Map<String, Int> -> listOf("walk", "trotS", "lungeL", "lungeR").sumOf { o[it] ?: 0 } }
         val gd = if (first) 0 else tot(c) - tot(p)
@@ -263,18 +309,19 @@ object Reports {
         fun lm(k: String) = LN.keys.filter { cur.on("$k|$it") }.map { LN.getValue(it) }
         fun ob(k: String) = (Cfg.OBS + listOf("dishing", "hock wobble")).filter { cur.on("$k|$it") }.map { OF.getValue(it) }
 
+        // ---- movement
         val gt = c["trotS"] ?: 0
         val tl = lm("trotS")
         val to = ob("trotS")
         val mx = listOf("trotS", "lungeL", "lungeR", "walk").maxOf { c[it] ?: 0 }
         val pt = pattern(cur, "trotS")
         val ts = (when {
-            gt == 0 -> " At trot in a straight line ${pr.subj} ${pr.v("looks", "look")} sound."
-            pt != null -> " At trot in a straight line there is ${SEV[pt.g.coerceIn(0, 5)]} ${pt.term} ${pt.where}${fx("trotS")}."
-            else -> " At trot in a straight line there is a ${SEV[gt.coerceIn(0, 5)]} " +
+            gt == 0 -> " Trotting in a straight line, ${pr.subj} ${pr.v("looks", "look")} sound."
+            pt != null -> " Trotting in a straight line, I could see ${SEV[pt.g.coerceIn(0, 5)]} ${pt.term} ${pt.where}${fx("trotS")}."
+            else -> " Trotting in a straight line, there’s a ${SEV[gt.coerceIn(0, 5)]} " +
                 (if (gt >= 3) "unevenness" else "change in how ${pr.subj} ${pr.v("moves", "move")}") +
                 (if (tl.isNotEmpty()) (if (gt >= 3) " in ${pr.poss} " else ", mostly in ${pr.poss} ") + oxford(tl) else "") + "."
-        }) + (if (to.isNotEmpty()) " We noticed ${oxford(to)}." else "")
+        }) + (if (to.isNotEmpty()) " I also spotted ${oxford(to)}." else "")
 
         val cl = c["lungeL"] ?: 0
         val cr = c["lungeR"] ?: 0
@@ -284,56 +331,36 @@ object Reports {
         val pace = cur.pc[ck].orEmpty().let { if (it.isNotEmpty()) " at $it" else "" }
         val cs2 = when {
             cl == cr -> ""
-            mx >= 3 && max(cl, cr) >= 3 -> " ${pr.subjCap} ${pr.v("is", "are")} more uneven on the $cs circle$pace$cw."
-            else -> " ${pr.subjCap} ${pr.v("finds", "find")} the $cs circle$pace a little harder than the other$cw."
+            mx >= 3 && max(cl, cr) >= 3 -> " On the lunge, ${pr.subj} ${pr.v("was", "were")} more uneven going $cs$pace$cw."
+            else -> " On the lunge, ${pr.subj} found going $cs$pace a little harder than the other way$cw."
         }
         val ex = Cfg.GR.map { it.key }.filter { it != "trotS" }.joinToString("") { k ->
             val pk = pattern(cur, k)
             if (pk != null) " ${pr.subjCap} ${pr.v("shows", "show")} ${SEV[pk.g.coerceIn(0, 5)]} ${pk.term} ${pk.where} ${CD[k]}${fx(k)}."
             else cur.x[k].orEmpty().filter { it.l.isNotEmpty() && (it.s ?: 0) > 0 }.joinToString("") { e ->
-                " ${pr.subjCap} also ${pr.v("shows", "show")} ${if ((e.s ?: 0) >= 3) "some unevenness" else "a slight change"} in ${pr.poss} ${LN[e.l]} ${CD[k]}${fx(k)}."
+                " There’s also ${if ((e.s ?: 0) >= 3) "some unevenness" else "a slight change"} in ${pr.poss} ${LN[e.l]} ${CD[k]}${fx(k)}."
             }
         }
         val lead = when {
-            gd < 0 -> "${pr.possCap} movement is looking better than at the last visit, and ${pr.poss} lameness scores have come down."
-            gd > 0 -> if (mx >= 3) "${pr.possCap} movement looks a little less even than last time, so we will keep a close eye on it."
-            else "${pr.subjCap} ${pr.v("is", "are")} moving a little less comfortably than last time, so we will keep a close eye on it."
+            gd < 0 -> "Good news first: ${pr.poss} movement is looking better than at the last visit, and ${pr.poss} lameness scores have come down."
+            gd > 0 -> if (mx >= 3) "${pr.possCap} movement looks a little less even than last time, so it’s something we’ll keep a close eye on."
+            else "${pr.subjCap} ${pr.v("is", "are")} moving a little less comfortably than last time, so we’ll keep a close eye on that."
             first -> ""
-            else -> "${pr.possCap} movement is about the same as at the last visit."
+            else -> "${pr.possCap} movement is much the same as last time."
         }
         out += (lead + ts + cs2 + ex).trim()
 
+        // ---- muscles
         val all = palpationAreas()
-        val sore = all.filter { v(it.first) >= 2 }.map { it.second }
-        val eased = all.filter { v(it.first) < pv(it.first) }.map { it.second }
-        val wors = if (first) emptyList() else all.filter { v(it.first) > pv(it.first) }.map { it.second }
-        out += if (sore.isNotEmpty()) "Muscles and areas that are still tight or sensitive: ${oxford(sore)}." else "No areas of significant muscle tightness today."
-        if (eased.isNotEmpty()) out += "Good news – these have eased since last time: ${oxford(eased)}."
-        if (wors.isNotEmpty()) out += "These are a little worse than last time and need watching: ${oxford(wors)}."
-
-        val stiff = mutableListOf<String>()
-        Cfg.JOINTS.forEach { j -> listOf("L", "R").forEach { x -> if (v(j.key + x) >= 2) stiff += Cfg.sideName(x).lowercase() + " " + j.label.lowercase() } }
-        if (stiff.isNotEmpty()) out += "Joints that feel a bit stiff: ${oxford(stiff)}."
-
-        val cvL = c["cervL"] ?: 0
-        val cvR = c["cervR"] ?: 0
-        if (cvL != 0 && cvR != 0 && cvL != cvR) {
-            val more = if (cvL > cvR) "left" else "right"
-            val less = if (cvL > cvR) "right" else "left"
-            out += "${pr.subjCap} ${pr.v("bends", "bend")} ${pr.poss} neck further to the $more than the $less, which is one of the things we are working on."
-        }
-
-        val tend = Cfg.LIMBS.flatMap { l -> Cfg.TS.map { s -> "p_t_${l.key}_${s.key}" to "${l.label.lowercase()} ${s.key}" } }
-        val tn = tend.filter { v(it.first) >= 1 }
-        val tb = tend.filter { v(it.first) >= 2 }
-        if (tn.isNotEmpty()) out += "Tendons and ligaments: some sensitivity was noted in the ${oxford(tn.map { it.second })}." +
-            if (tb.isNotEmpty()) " Because this is more than mild, I recommend a vet check or ultrasound if it persists." else " This is mild, but we will monitor it."
-
-        if (cur.m.isNotEmpty()) {
-            val mm = cur.m.map { MF[it] ?: it }
-            out += "Treatment today: ${if (mm.size > 1) mm.dropLast(1).joinToString(", ") + " and " + mm.last() else mm[0]}."
-        }
-
+        val sore = all.filter { v(it.first) >= 2 }.map { lc(it.second) }
+        val eased = all.filter { v(it.first) < pv(it.first) }.map { lc(it.second) }
+        val wors = if (first) emptyList() else all.filter { v(it.first) > pv(it.first) }.map { lc(it.second) }
+        val musc = StringBuilder(
+            if (sore.isNotEmpty()) "When I went over ${pr.poss} muscles, the areas that still felt tight or a bit sensitive were the ${oxford(sore)}."
+            else "When I went over ${pr.poss} muscles, nothing felt particularly tight or sore today, which is lovely to see.",
+        )
+        if (eased.isNotEmpty()) musc.append(" The good news is that the ${oxford(eased)} ${if (eased.size > 1) "have" else "has"} eased since last time.")
+        if (wors.isNotEmpty()) musc.append(" The ${oxford(wors)} felt a little more sensitive than last time, so ${if (wors.size > 1) "those are" else "that’s"} worth keeping an eye on.")
         val pelvic = mutableListOf<String>()
         Cfg.EPAX.filter { it.tags != null }.forEach { r ->
             r.sides.forEach { s ->
@@ -342,8 +369,37 @@ object Reports {
                 if (t.isNotEmpty()) pelvic += "${if (s == "C") "" else Cfg.sideName(s).lowercase() + " "}${r.short.lowercase()} (${t.joinToString(", ")})"
             }
         }
-        if (pelvic.isNotEmpty()) out += "In the pelvic area we noted: ${oxford(pelvic)}."
-        out += "Next steps: [add home exercises, rest or work advice and re-check date]"
+        if (pelvic.isNotEmpty()) musc.append(" Around the pelvis I noted the ${oxford(pelvic)}.")
+        out += musc.toString()
+
+        // ---- joints and neck
+        val stiff = mutableListOf<String>()
+        Cfg.JOINTS.forEach { j -> listOf("L", "R").forEach { x -> if (v(j.key + x) >= 2) stiff += Cfg.sideName(x).lowercase() + " " + j.label.lowercase() } }
+        val jn = mutableListOf<String>()
+        if (stiff.isNotEmpty()) jn += "${pr.subjCap} felt a little stiff through ${pr.poss} ${oxford(stiff)}."
+        val cvL = c["cervL"] ?: 0
+        val cvR = c["cervR"] ?: 0
+        if (cvL != 0 && cvR != 0 && cvL != cvR) {
+            val more = if (cvL > cvR) "left" else "right"
+            val less = if (cvL > cvR) "right" else "left"
+            jn += "${pr.subjCap} ${pr.v("bends", "bend")} ${pr.poss} neck further to the $more than the $less, which is one of the things we’re working on together."
+        }
+        if (jn.isNotEmpty()) out += jn.joinToString(" ")
+
+        // ---- tendons
+        val tend = Cfg.LIMBS.flatMap { l -> Cfg.TS.map { s -> "p_t_${l.key}_${s.key}" to "${l.label.lowercase()} ${s.key}" } }
+        val tn = tend.filter { v(it.first) >= 1 }
+        val tb = tend.filter { v(it.first) >= 2 }
+        if (tn.isNotEmpty()) out += "I also picked up some sensitivity in the ${oxford(tn.map { it.second })}." +
+            if (tb.isNotEmpty()) " As it’s more than mild, it would be worth asking your vet to check it (possibly with a scan) if it doesn’t settle." else " It’s only mild, so we’ll just keep an eye on it."
+
+        if (cur.m.isNotEmpty()) {
+            val mm = cur.m.map { MF[it] ?: it }
+            out += "For treatment today I used ${if (mm.size > 1) mm.dropLast(1).joinToString(", ") + " and " + mm.last() else mm[0]}."
+        }
+
+        out += "What’s next: [add home exercises, rest or work advice and re-check date]"
+        out += "Any questions at all, just give me a shout."
         return out.joinToString("\n\n")
     }
 }

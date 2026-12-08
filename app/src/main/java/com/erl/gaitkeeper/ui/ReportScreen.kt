@@ -37,6 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.erl.gaitkeeper.AppViewModel
+import android.graphics.BitmapFactory
+import com.erl.gaitkeeper.R
+import com.erl.gaitkeeper.logic.PalpMap
 import com.erl.gaitkeeper.logic.PdfReport
 import com.erl.gaitkeeper.logic.Reports
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +59,7 @@ fun ReportScreen(vm: AppViewModel) {
     var status by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf(PdfReport.Kind.CLINICAL) }
     val patient = vm.patient ?: return
+    val lateralArt = remember { BitmapFactory.decodeResource(context.resources, R.drawable.map_lateral) }
 
     fun pdfName(kind: PdfReport.Kind) =
         (if (kind == PdfReport.Kind.CLINICAL) "report" else "owner-summary") + "-" +
@@ -67,6 +71,7 @@ fun ReportScreen(vm: AppViewModel) {
     fun writePdf(kind: PdfReport.Kind, out: OutputStream) = PdfReport.write(
         out, kind, textFor(kind), patient, vm.cur.d, vm.brand,
         if (kind == PdfReport.Kind.CLINICAL) PdfReport.chartsFor(vm.saved, vm.cur) else null,
+        PalpMap(lateralArt, vm.cur),
     )
 
     val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri: Uri? ->
@@ -123,7 +128,7 @@ fun ReportScreen(vm: AppViewModel) {
         }
     }
 
-    SectionCard("PDF", "A clean A4 layout with your practice details. The clinical PDF adds the trend charts.") {
+    SectionCard("PDF", "A clean A4 layout with your practice details. Both include the left and right palpation maps; the clinical PDF adds the trend charts.") {
         PdfRow("Clinical report", { pending = PdfReport.Kind.CLINICAL; saveLauncher.launch(pdfName(PdfReport.Kind.CLINICAL)) }, { share(PdfReport.Kind.CLINICAL) })
         PdfRow("Owner summary", { pending = PdfReport.Kind.OWNER; saveLauncher.launch(pdfName(PdfReport.Kind.OWNER)) }, { share(PdfReport.Kind.OWNER) })
     }

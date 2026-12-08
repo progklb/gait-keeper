@@ -1,6 +1,8 @@
 package com.erl.gaitkeeper.logic
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.RectF
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
@@ -11,6 +13,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.compose.ui.graphics.toArgb
 import com.erl.gaitkeeper.data.Brand
+import com.erl.gaitkeeper.data.Cfg
 import com.erl.gaitkeeper.data.Patient
 import com.erl.gaitkeeper.data.Visit
 import com.erl.gaitkeeper.ui.Erl
@@ -23,6 +26,9 @@ import java.time.LocalDate
  * header, patient details, the (edited) report text and, for the clinical report, the trend
  * charts drawn in a fixed light palette.
  */
+/** The lateral artwork plus today's palpation scores, for the left/right maps in both PDFs. */
+class PalpMap(val art: Bitmap, val visit: Visit)
+
 object PdfReport {
     private const val W = 595
     private const val H = 842
@@ -32,7 +38,7 @@ object PdfReport {
 
     fun write(
         out: OutputStream, kind: Kind, text: String, patient: Patient, visitDate: String,
-        brand: Brand, charts: List<ChartSpec>?,
+        brand: Brand, charts: List<ChartSpec>?, palp: PalpMap? = null,
     ) {
         val doc = PdfDocument()
         var pageNo = 0
@@ -98,14 +104,33 @@ object PdfReport {
         if (kind == Kind.CLINICAL && lines.firstOrNull()?.startsWith("PHYSIOTHERAPY REPORT") == true) lines = lines.drop(1)
         val heading = Regex("^[A-Z][A-Z /&-]{2,}$")
         val body = tp(11f)
+        var mapDrawn = palp == null
+        fun maps(withHeading: Boolean) {
+            val p = palp ?: return
+            val gap = 16f
+            val mw = (cw - gap) / 2
+            val mh = mw * 230f / 400f
+            ensure(mh + 40f + if (withHeading) 40f else 0f)
+            if (withHeading) sectionHeading(if (kind == Kind.OWNER) "TODAY’S MUSCLE MAP" else "PALPATION MAP", ::ensure, { c!! }, { y }, { y = it })
+            listOf("L", "R").forEachIndexed { i, side -> drawLateral(c!!, p, side, M + i * (mw + gap), y, mw) }
+            y += mh + 16f
+            drawScoreKey(c!!, M, y)
+            y += 14f
+            mapDrawn = true
+        }
+
         lines.forEach { l ->
             val s = l.trim()
             when {
                 s.isEmpty() -> y += 6f
-                heading.matches(s) -> sectionHeading(s, ::ensure, { c!! }, { y }, { y = it })
+                heading.matches(s) -> {
+                    sectionHeading(s, ::ensure, { c!! }, { y }, { y = it })
+                    if (!mapDrawn && kind == Kind.CLINICAL && s == "PALPATION") maps(false)
+                }
                 else -> para(l, body)
             }
         }
+        if (!mapDrawn) maps(true)
 
         if (kind == Kind.CLINICAL && charts != null) {
             sectionHeading("TRENDS", ::ensure, { c!! }, { y }, { y = it })
@@ -120,6 +145,53 @@ object PdfReport {
         page?.let { doc.finishPage(it) }
         doc.writeTo(out)
         doc.close()
+    }
+
+    /** One side of the lateral map: the Left view mirrors the art, as in the app. */
+    private fun drawLateral(c: Canvas, p: PalpMap, side: String, x0: Float, y0: Float, w: Float) {
+        val sc = w / 400f
+        val h = 230f * sc
+        val label = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 10f; color = 0xFF111111.toInt(); typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        c.drawText("${Cfg.sideName(side)} side", x0, y0 + 8f, label)
+        val top = y0 + 12f
+        val ar = p.art.width.toFloat() / p.art.height
+        val (dw, dh) = if (w / h > ar) h * ar to h else w to w / ar
+        val dst = RectF(x0 + (w - dw) / 2, top + (h - dh) / 2, x0 + (w + dw) / 2, top + (h + dh) / 2)
+        c.save()
+        if (side == "L") c.scale(-1f, 1f, x0 + w / 2, top + h / 2)
+        c.drawBitmap(p.art, null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        c.restore()
+
+        val fills = PdfGk.score.map { it.toArgb() }
+        val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 0.7f; color = 0xCC15262B.toInt() }
+        val num = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER; color = 0xFF15262B.toInt(); typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        val r = maxOf(11f * sc, 5.5f)
+        num.textSize = r * 1.1f
+        Cfg.REG.forEach { reg ->
+            val v = (p.visit.s["p_${reg.key}_$side"] ?: 0).coerceIn(0, 3)
+            val cx = x0 + (if (side == "L") 400 - reg.x else reg.x) * sc
+            val cy = top + reg.y * sc
+            c.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fills[v]; alpha = 210 })
+            c.drawCircle(cx, cy, r, ring)
+            c.drawText("$v", cx, cy + num.textSize * 0.36f, num)
+        }
+    }
+
+    private fun drawScoreKey(c: Canvas, x0: Float, y: Float) {
+        val small = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 8.5f; color = 0xFF555555.toInt() }
+        var x = x0
+        Cfg.SCALE_NAMES.forEachIndexed { i, n ->
+            c.drawCircle(x + 4f, y - 3f, 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PdfGk.score[i].toArgb() })
+            c.drawCircle(x + 4f, y - 3f, 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 0.6f; color = 0xCC15262B.toInt() })
+            val t = "$i $n"
+            c.drawText(t, x + 11f, y, small)
+            x += 11f + small.measureText(t) + 14f
+        }
+        c.drawText("Muscle tenderness score", x, y, small)
     }
 
     private fun sectionHeading(s: String, ensure: (Float) -> Unit, canvas: () -> Canvas, getY: () -> Float, setY: (Float) -> Unit) {

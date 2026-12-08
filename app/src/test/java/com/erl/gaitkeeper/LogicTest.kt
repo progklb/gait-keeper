@@ -104,7 +104,7 @@ class LogicTest {
         assertFalse(first.contains("last visit")); assertFalse(first.contains("improved from"))
         val prev = Visit(d = "1 Dec", s = mapOf("trotS" to 3, "p_thoracic_L" to 3))
         val second = Reports.clinical(VisitContext(horse, listOf(prev), prev, v))
-        assertTrue(second.contains("improved from 3/5 last visit"))
+        assertTrue(second.contains("improved from 3/5"))
         assertTrue(Reports.ownerSummary(VisitContext(horse, listOf(prev), prev, v)).contains("looking better"))
     }
 
@@ -112,11 +112,11 @@ class LogicTest {
         val v = Visit(d = "8 Dec", t = mapOf("cf_neck|ewe neck" to true, "cf_hockL|sickle hock" to true), cn = "Toes long", m = listOf("Laser"), n = "Laser 6J/cm2")
         val ctx = VisitContext(horse, emptyList(), Visit(), v)
         val clinical = Reports.clinical(ctx)
-        assertTrue(clinical.contains("CONFORMATION")); assertTrue(clinical.contains("Left hock: sickle hock."))
+        assertTrue(clinical.contains("CONFORMATION")); assertTrue(clinical.contains("Left hock: sickle hock"))
         val owner = Reports.ownerSummary(ctx)
         assertFalse(owner.contains("ewe")); assertFalse(owner.contains("sickle")); assertFalse(owner.contains("Toes long"))
         assertFalse(owner.contains("6J"))
-        assertTrue(owner.contains("Treatment today: laser therapy."))
+        assertTrue(owner.contains("For treatment today I used laser therapy."))
     }
 
     @Test fun pronounsFollowSex() {
