@@ -19,7 +19,7 @@ object Cfg {
     val SIF = listOf("clunk", "pain on compression testing", "heat", "swelling")
     val TTAGS = listOf("heat", "swelling", "thickening", "pain on stretch")
     val ENDF = listOf("soft", "firm", "painful", "crepitus")
-    val FT = listOf("upright pastern", "long sloping pastern", "short pastern", "toe-in", "toe-out", "under-run heels", "long toe")
+    val FT = listOf("upright pastern", "long sloping pastern", "short pastern", "toe-in", "toe-out", "under-run heels", "long toe", "sheared heel", "wall flare", "boxy")
     val MODS = listOf("PEMF", "Tape", "Manual Therapy", "Cupping", "Shockwave", "Laser", "TENS", "Equissage")
     val CERV = listOf("", "to shoulder", "to girth", "to flank")
     val LIMB_KEYS = listOf("LF", "RF", "LH", "RH")
