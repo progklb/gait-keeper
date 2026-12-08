@@ -140,7 +140,7 @@ private fun Header(vm: AppViewModel) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(
-                painterResource(R.drawable.erl_logo), "ERL logo",
+                painterResource(R.drawable.app_logo), "Gait Keeper logo",
                 Modifier.size(56.dp).graphicsLayer { rotationZ = spin.value; scaleX = 1f + spin.value / -400f; scaleY = scaleX },
             )
             Spacer(Modifier.width(12.dp))
