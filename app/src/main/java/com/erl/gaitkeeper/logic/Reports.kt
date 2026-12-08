@@ -230,7 +230,9 @@ object Reports {
         out += ""
         out += "PALPATION"
         var any = false
-        listOf("Lateral" to lateralF(), "Dorsal" to dorsalF(), "Ventral" to ventralF(), "Tendons / ligaments" to tendonF()).forEach { (group, list) ->
+        val muscle = lateralF() + ventralF()
+        if (muscle.isNotEmpty()) { any = true; out += "- ${muscle.joinToString("; ") { it.first }}." }
+        listOf("Dorsal" to dorsalF(), "Tendons / ligaments" to tendonF()).forEach { (group, list) ->
             if (list.isNotEmpty()) { any = true; out += "- $group: ${list.joinToString("; ") { it.first }}." }
         }
         if (!any) out += "- No findings."
@@ -291,7 +293,7 @@ object Reports {
         out += ""
         out += "GRADING SCALES"
         out += "- Gait (AAEP 0–5): 0 sound; 1 hard to see, not consistent; 2 hard to see at walk or straight-line trot, consistent under some conditions; 3 consistent at trot; 4 obvious at walk; 5 minimal weight bearing or unable to move."
-        out += "- Palpation reactivity, lateral and ventral (0–3): 0 none; 1 mild; 2 moderate; 3 marked."
+        out += "- Palpation reactivity (0–3): 0 none; 1 mild; 2 moderate; 3 marked."
         out += "- Dorsal spinal mobilisation (0–3): 0 moves freely; 1 mild; 2 moderate; 3 marked resistance or pain."
         out += "- Tendon / ligament pain on palpation (0–3): 0 none; 1 mild; 2 moderate; 3 marked."
         out += "- Joint mobilisation, reduced range (0–3): 0 full range; 1 mild; 2 moderate; 3 marked."
