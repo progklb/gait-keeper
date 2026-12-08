@@ -46,14 +46,27 @@ class BrandStore(context: Context) {
  */
 class PlanStore(context: Context) {
     private val prefs = context.getSharedPreferences("eq_plans_v1", Context.MODE_PRIVATE)
-    fun load(): List<String> = prefs.getString("items", null)?.let { s ->
-        try { JSONArray(s).let { a -> (0 until a.length()).map { RENAMED[a.getString(it)] ?: a.getString(it) } } } catch (e: Exception) { null }
-    } ?: DEFAULTS
+    /**
+     * The saved list (with old names updated), plus any built-in item added in a later version
+     * that the user hasn't removed. Removed built-ins are remembered so they don't come back.
+     */
+    fun load(): List<String> {
+        val saved = prefs.getString("items", null)?.let { s ->
+            try { JSONArray(s).let { a -> (0 until a.length()).map { RENAMED[a.getString(it)] ?: a.getString(it) } } } catch (e: Exception) { null }
+        } ?: return DEFAULTS
+        val removed = prefs.getStringSet("removed", emptySet()).orEmpty()
+        return saved.distinct() + DEFAULTS.filter { it !in saved && it !in removed }
+    }
+    fun markRemoved(item: String) {
+        prefs.edit().putStringSet("removed", prefs.getStringSet("removed", emptySet()).orEmpty() + item).apply()
+    }
     fun save(items: List<String>) = prefs.edit().putString("items", JSONArray(items).toString()).apply()
 
     companion object {
         /** Earlier default names, renamed now that how long / how often are set per visit. */
-        private val RENAMED = mapOf("Hand walking 10–15 min daily" to "Hand walk", "Carrot stretches daily" to "Carrot stretches")
+        private val RENAMED = mapOf("Hand walking 10–15 min daily" to "Hand walk", "Carrot stretches daily" to "Carrot stretches",
+            "Raised pole work" to "Raised walk poles",
+        )
 
         /** Quick picks for how long and how often; any text can also be typed. */
         val HOW_LONG = listOf("5 min", "10 min", "15 min", "20 min", "30 min", "1 week", "2 weeks")
@@ -61,8 +74,11 @@ class PlanStore(context: Context) {
         val SETS = listOf("1", "2", "3", "4")
         val HOW_OFTEN = listOf("daily", "twice daily", "every other day", "3× a week", "before work", "after work")
 
+        /** Exercises that take reps and sets; other items only take how long / how often. */
+        val WITH_REPS = setOf("Carrot stretches", "Raised walk poles", "Tummy lift", "Shoulder circles", "Hind leg circles")
+
         val DEFAULTS = listOf(
-            "Hand walk", "Carrot stretches", "Raised pole work", "In-hand hill work",
+            "Hand walk", "Carrot stretches", "Raised walk poles", "Tummy lift", "Shoulder circles", "Hind leg circles", "In-hand hill work",
             "Lunge walk and trot, both reins", "Light hacking only", "Rest for a few days, then light work",
             "Return to normal work", "Cold hose after work", "Check saddle fit", "Farrier review", "Vet check advised",
         )

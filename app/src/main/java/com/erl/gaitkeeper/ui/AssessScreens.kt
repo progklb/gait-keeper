@@ -404,10 +404,14 @@ private fun PlanDose(vm: AppViewModel, item: String) {
                 val sets: @Composable (Modifier) -> Unit = { m ->
                     DoseField("Sets", cur.ps[item].orEmpty(), PlanStore.SETS, { vm.setPlanSets(item, it) }, m)
                 }
+                val withReps = item in PlanStore.WITH_REPS
                 if (wide) Column {
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { reps(Modifier.weight(1f)); sets(Modifier.weight(1f)) }
-                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) { long(Modifier.weight(1f)); often(Modifier.weight(1f)) }
-                } else Column { reps(Modifier); sets(Modifier.padding(top = 8.dp)); long(Modifier.padding(top = 8.dp)); often(Modifier.padding(top = 8.dp)) }
+                    if (withReps) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { reps(Modifier.weight(1f)); sets(Modifier.weight(1f)) }
+                    Row(Modifier.padding(top = if (withReps) 8.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) { long(Modifier.weight(1f)); often(Modifier.weight(1f)) }
+                } else Column {
+                    if (withReps) { reps(Modifier); sets(Modifier.padding(top = 8.dp)) }
+                    long(Modifier.padding(top = if (withReps) 8.dp else 0.dp)); often(Modifier.padding(top = 8.dp))
+                }
             }
         }
     }
@@ -461,7 +465,7 @@ private fun PlanCard(vm: AppViewModel) {
     var newItem by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf(false) }
     SectionCard(
-        "Plan and re-check", "Tap the home exercises and advice for this horse, then set reps, sets, how long and how often (leave any blank). They go into both reports.",
+        "Plan and re-check", "Tap the home exercises and advice for this horse, then set how long and how often, plus reps and sets for stretches and exercises (leave any blank). They go into both reports.",
         trailing = { TextButton({ editing = !editing }) { Text(if (editing) "Done" else "Edit list") } },
     ) {
         if (editing) {

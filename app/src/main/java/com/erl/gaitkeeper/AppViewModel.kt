@@ -285,6 +285,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun removePlanItem(item: String) {
         planLibrary = planLibrary - item
         planStore.save(planLibrary)
+        planStore.markRemoved(item)
     }
 
     /** Re-check in [weeks] weeks from today; 0 clears it. */
