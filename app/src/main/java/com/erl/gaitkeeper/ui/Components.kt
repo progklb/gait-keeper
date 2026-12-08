@@ -166,7 +166,7 @@ fun LabeledRow(label: String, content: @Composable () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ScoreLegend(names: List<String> = Cfg.SCALE_NAMES) {
+fun ScoreLegend(names: List<String> = Cfg.SCALE_NAMES, showChanged: Boolean = false) {
     val gk = LocalGk.current
     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         names.forEachIndexed { i, n ->
@@ -175,6 +175,11 @@ fun ScoreLegend(names: List<String> = Cfg.SCALE_NAMES) {
                 Spacer(Modifier.width(4.dp))
                 Text("$i $n", fontSize = 12.sp, color = gk.muted)
             }
+        }
+        if (showChanged) Row(verticalAlignment = Alignment.CenterVertically) {
+            Dot(gk.accent2, 8)
+            Spacer(Modifier.width(4.dp))
+            Text("changed since last visit", fontSize = 12.sp, color = gk.muted)
         }
     }
 }

@@ -64,6 +64,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ColorFilter
@@ -180,12 +184,26 @@ private fun Rail(vm: AppViewModel) {
                 selected = vm.tab == t,
                 onClick = { vm.tab = t },
                 enabled = t == Tab.PATIENTS || vm.patient != null,
-                icon = { Icon(TAB_ICONS.getValue(t), null) },
+                icon = {
+                    Box {
+                        Icon(TAB_ICONS.getValue(t), null)
+                        if (t in vm.touched) TickBadge(Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-6).dp))
+                    }
+                },
                 label = { Text(t.label, maxLines = 1) },
                 colors = NavigationRailItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
             )
         }
     }
+}
+
+/** Small copper tick showing a section has been filled in today. */
+@Composable
+private fun TickBadge(modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(16.dp).clip(CircleShape).background(LocalGk.current.accent2),
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Filled.Check, "done today", Modifier.size(12.dp), tint = Color.White) }
 }
 
 @Composable
@@ -203,7 +221,7 @@ private fun Tabs(vm: AppViewModel) {
             Tab(
                 selected = vm.tab == t, onClick = { vm.tab = t },
                 enabled = enabled,
-                text = { Text(t.label) },
+                text = { Text(if (t in vm.touched) "${t.label} ✓" else t.label) },
                 selectedContentColor = MaterialTheme.colorScheme.primary,
                 unselectedContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.85f else 0.35f),
             )

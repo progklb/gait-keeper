@@ -54,7 +54,8 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** A tappable score marker, in viewBox units. */
-data class MapMarker(val id: String, val x: Float, val y: Float, val level: Int, val label: String, val selected: Boolean)
+/** [changed] = score differs from the last visit; drawn with a small copper dot. */
+data class MapMarker(val id: String, val x: Float, val y: Float, val level: Int, val label: String, val selected: Boolean, val changed: Boolean = false)
 
 data class MapLabel(
     val x: Float, val y: Float, val text: String, val size: Float = 10f,
@@ -197,6 +198,11 @@ private fun BodyMapCanvas(
             )
             val layout = measurer.measure(m.label, TextStyle(fontSize = with(density) { (r * 0.95f).toSp() }, fontWeight = FontWeight.Bold, color = textColor))
             drawText(layout, topLeft = Offset(c.x - layout.size.width / 2f, c.y - layout.size.height / 2f))
+            if (m.changed) {
+                val d = Offset(c.x + r * 0.78f, c.y - r * 0.78f)
+                drawCircle(Color.White, radius = r * 0.44f, center = d)
+                drawCircle(gk.accent2, radius = r * 0.33f, center = d)
+            }
         }
     }
 }

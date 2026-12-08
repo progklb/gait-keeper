@@ -32,6 +32,9 @@ enum class Tab(val label: String) {
     ROM("ROM"), TX("Treatment"), TRENDS("Trends"), REPORT("Report"),
 }
 
+/** Tabs that get a tick once something is recorded on them today. */
+val TICKABLE = setOf(Tab.GAIT, Tab.CONF, Tab.PALP, Tab.ROM, Tab.TX)
+
 enum class PalpView { LATERAL, VENTRAL, TENDONS }
 enum class RomView { LATERAL, DORSAL }
 
@@ -68,6 +71,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var cur by mutableStateOf(Visit()); private set
 
     var tab by mutableStateOf(Tab.PATIENTS)
+
+    /** Assessment tabs changed during today's visit, shown with a tick in the navigation. */
+    var touched by mutableStateOf<Set<Tab>>(emptySet()); private set
     var message by mutableStateOf("")
     var confirmDelete by mutableStateOf("")
     var celebration by mutableStateOf<String?>(null)
@@ -90,6 +96,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var confSide by mutableStateOf("L")
     var confSel by mutableStateOf("neck")
     var trendModality by mutableStateOf("")
+
+    /** True when [key]'s score today differs from the last saved visit (never on a first visit). */
+    fun changed(key: String): Boolean = saved.isNotEmpty() && (cur.s[key] ?: 0) != (prev.s[key] ?: 0)
 
     val ctx get() = VisitContext(patient, saved, prev, cur)
     val allVisits get() = saved + cur
@@ -125,6 +134,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         saved = emptyList()
         prev = Visit()
         cur = Visit(d = todayShort())
+        touched = emptySet()
         message = ""
         revision++
         tab = Tab.GAIT
@@ -162,6 +172,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val last = saved.lastOrNull()
         prev = last ?: Visit()
         cur = carryForward(last, todayShort())
+        touched = emptySet()
         revision++
     }
 
@@ -199,7 +210,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------ editing today's visit
 
     private fun edit(f: (Visit) -> Visit) {
+        val before = cur
         cur = f(cur)
+        if (cur != before && tab in TICKABLE) touched = touched + tab
         revision++
     }
 

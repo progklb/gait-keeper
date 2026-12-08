@@ -69,16 +69,23 @@ fun GaitScreen(vm: AppViewModel) {
             if (idx > 0) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = gk.line)
             val hasLimb = Cfg.LIMB_KEYS.any { cur.on("${g.key}|$it") }
             val gradeOk: (Int) -> Boolean = { it == 0 || hasLimb }
+            val was = if (vm.changed(g.key)) vm.prev.s[g.key] ?: 0 else null
             BoxWithConstraints {
                 val wide = maxWidth >= 560.dp
                 if (wide) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(g.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.width(190.dp))
+                        Column(Modifier.width(190.dp)) {
+                            Text(g.label, style = MaterialTheme.typography.titleSmall)
+                            if (was != null) WasNote(was)
+                        }
                         ScoreRow(cur.s[g.key], 5, { vm.toggleScore(g.key, it) }, isEnabled = gradeOk)
                     }
                 } else {
                     Column {
-                        Text(g.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 6.dp))
+                        Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(g.label, style = MaterialTheme.typography.titleSmall)
+                            if (was != null) WasNote(was, Modifier.padding(start = 8.dp))
+                        }
                         ScoreRow(cur.s[g.key], 5, { vm.toggleScore(g.key, it) }, isEnabled = gradeOk)
                     }
                 }
@@ -215,11 +222,11 @@ private fun LateralPalpation(vm: AppViewModel) {
                     R.drawable.map_lateral, 400f, 230f, 0f, 0f, 400f, 230f, fl,
                     Cfg.REG.map { r ->
                         val v = cur.s["p_${r.key}_$side"] ?: 0
-                        MapMarker(r.key, if (fl) 400 - r.x else r.x, r.y, v, "$v", r.key == sel.key)
+                        MapMarker(r.key, if (fl) 400 - r.x else r.x, r.y, v, "$v", r.key == sel.key, vm.changed("p_${r.key}_$side"))
                     },
                     { vm.palpSel = it }, "Horse body map",
                 )
-                ScoreLegend()
+                ScoreLegend(showChanged = vm.saved.isNotEmpty())
             }
         },
         detail = {
@@ -253,7 +260,7 @@ fun SpinalMap(vm: AppViewModel, dorsal: Boolean) {
             val k = pre + r.id + "_" + sd
             val v = cur.s[k] ?: 0
             val cx = 150f + r.offset * xs.getValue(sd)
-            markers += MapMarker(k, cx, r.y, v, "$v", k == selKey)
+            markers += MapMarker(k, cx, r.y, v, "$v", k == selKey, vm.changed(k))
             if (r.bilateral) labels += MapLabel(cx, r.y - 15, sd, 8f, center = true, muted = true)
         }
     }
@@ -269,7 +276,7 @@ fun SpinalMap(vm: AppViewModel, dorsal: Boolean) {
                     if (dorsal) "Dorsal body map" else "Ventral body map",
                     modifier = Modifier.fillMaxWidth(), maxHeight = 620.dp, labels = labels,
                 )
-                ScoreLegend()
+                ScoreLegend(showChanged = vm.saved.isNotEmpty())
             }
         },
         detail = {
@@ -295,7 +302,7 @@ private fun TendonMap(vm: AppViewModel) {
     fun k(s: String) = "p_t_${limb}_$s"
     val markers = Cfg.TS.map { s ->
         val v = cur.s[k(s.key)] ?: 0
-        MapMarker(s.key, if (mirror) 280 - s.x else s.x, s.y, v, "$v", s.key == sel.key)
+        MapMarker(s.key, if (mirror) 280 - s.x else s.x, s.y, v, "$v", s.key == sel.key, vm.changed(k(s.key)))
     }
     val lines = Cfg.TS.map { s -> MapLine(if (mirror) 280 - s.x else s.x, s.y, 292f, s.y) }
     val labels = Cfg.TS.map { s -> MapLabel(298f, s.y + 4, s.key, 11f, bold = true) }
@@ -308,7 +315,7 @@ private fun TendonMap(vm: AppViewModel) {
                     { vm.tendonSel = it }, "Tendon and ligament map",
                     modifier = Modifier.fillMaxWidth(), maxHeight = 600.dp, labels = labels, lines = lines,
                 )
-                ScoreLegend()
+                ScoreLegend(showChanged = vm.saved.isNotEmpty())
             }
         },
         detail = {
@@ -347,12 +354,12 @@ fun RomScreen(vm: AppViewModel) {
                         // neck: 1 = reaches shoulder (most restricted) .. 3 = flank (best)
                         val level = if (neck) (if (v != 0) 4 - v else 0) else v
                         val label = if (neck) (if (v != 0) "SGF"[(v - 1).coerceIn(0, 2)].toString() else "0") else "$v"
-                        MapMarker(r.key, if (fl) 400 - r.x else r.x, r.y, level, label, r.key == sel.key)
+                        MapMarker(r.key, if (fl) 400 - r.x else r.x, r.y, level, label, r.key == sel.key, vm.changed(r.key + rs))
                     },
                     { vm.romSel = it }, "ROM lateral map",
                     labels = listOf(MapLabel(8f, 14f, "${Cfg.sideName(rs)} side · tap a joint", 11f)),
                 )
-                ScoreLegend()
+                ScoreLegend(showChanged = vm.saved.isNotEmpty())
             }
         },
         detail = {
@@ -369,6 +376,15 @@ fun RomScreen(vm: AppViewModel) {
             }
         },
     )
+}
+
+/** Copper "● was N" marker for a score that differs from the last visit. */
+@Composable
+fun WasNote(was: Int, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Dot(LocalGk.current.accent2, 8)
+        Text(" was $was last visit", style = MaterialTheme.typography.labelSmall, color = LocalGk.current.accent2)
+    }
 }
 
 // ============================================================== Treatment
