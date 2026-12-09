@@ -32,6 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.dp
 import com.erl.gaitkeeper.AppViewModel
@@ -61,85 +64,151 @@ fun MapDetail(map: @Composable () -> Unit, detail: @Composable () -> Unit) {
 
 // ============================================================== Gait
 
-@OptIn(ExperimentalLayoutApi::class)
+private val LIMB_NAMES = mapOf("LF" to "Left fore", "RF" to "Right fore", "LH" to "Left hind", "RH" to "Right hind")
+
+/**
+ * Gait: one card per way of going. Each card runs leg → grade → findings, and folds away to a
+ * one-line summary once it's done (tapping "0 Sound" folds it straight away).
+ */
 @Composable
 fun GaitScreen(vm: AppViewModel) {
+    var guide by remember { mutableStateOf(false) }
+    // which cards are folded, reset for each patient / visit
+    val folded = remember(vm.patient?.id, vm.cur.d) { mutableStateMapOf<String, Boolean>() }
+    SectionCard(
+        "Gait – AAEP lameness 0–5",
+        "For each way of going: pick the leg, grade it, then tick what you see. Tap a heading to fold or open it.",
+        trailing = { TextButton({ guide = !guide }) { Text(if (guide) "Hide grades" else "What do the grades mean?") } },
+    ) {
+        AnimatedVisibility(guide, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { GradeList() }
+    }
+    // rows that are already sound with nothing ticked start folded, so the page opens on what needs attention
+    Cfg.GR.forEach { g ->
+        val isFolded = folded[g.key] ?: (gaitSummary(vm.cur, g.key) == "Sound")
+        GaitRowCard(vm, g, isFolded) { folded[g.key] = it }
+    }
+}
+
+/** One-line summary for a folded gait card, e.g. "2/5 LF · head nod, toe drag". */
+private fun gaitSummary(cur: com.erl.gaitkeeper.data.Visit, key: String): String {
+    val grade = cur.s[key]
+    val limbs = Cfg.LIMB_KEYS.filter { cur.on("$key|$it") }
+    val obs = gaitFindingsAll(key).filter { cur.on("$key|$it") }
+    val extra = cur.x[key].orEmpty().count { it.l.isNotEmpty() }
+    val head = when {
+        grade == null -> "Not graded"
+        grade == 0 && limbs.isEmpty() -> "Sound"
+        else -> "$grade/5" + if (limbs.isNotEmpty()) " " + limbs.joinToString("/") else ""
+    }
+    return listOfNotNull(
+        head, obs.takeIf { it.isNotEmpty() }?.joinToString(", "),
+        if (extra > 0) "+$extra more limb${if (extra > 1) "s" else ""}" else null,
+    ).joinToString(" · ")
+}
+
+private fun gaitFindingsAll(key: String) = (Cfg.GR.first { it.key == key }.obs ?: Cfg.OBS) + listOf("dishing", "hock wobble")
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GaitRowCard(vm: AppViewModel, g: Cfg.GaitRow, isFolded: Boolean, setFolded: (Boolean) -> Unit) {
     val cur = vm.cur
     val gk = LocalGk.current
-    SectionCard("Gait – AAEP lameness 0–5", "Score each condition; circle direction is built into the row.") {
-        Cfg.GR.forEachIndexed { idx, g ->
-            if (idx > 0) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = gk.line)
-            val hasLimb = Cfg.LIMB_KEYS.any { cur.on("${g.key}|$it") }
-            val gradeOk: (Int) -> Boolean = { it == 0 || hasLimb }
-            val was = if (vm.changed(g.key)) vm.prev.s[g.key] ?: 0 else null
-            BoxWithConstraints {
-                val wide = maxWidth >= 560.dp
-                if (wide) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.width(190.dp)) {
-                            Text(g.label, style = MaterialTheme.typography.titleSmall)
-                            if (was != null) WasNote(was)
-                        }
-                        ScoreRow(cur.s[g.key], 5, { vm.toggleScore(g.key, it) }, isEnabled = gradeOk)
-                    }
-                } else {
-                    Column {
-                        Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(g.label, style = MaterialTheme.typography.titleSmall)
-                            if (was != null) WasNote(was, Modifier.padding(start = 8.dp))
-                        }
-                        ScoreRow(cur.s[g.key], 5, { vm.toggleScore(g.key, it) }, isEnabled = gradeOk)
-                    }
+    val hasLimb = Cfg.LIMB_KEYS.any { cur.on("${g.key}|$it") }
+    val needsLimb = g.key != "rein"
+    val was = if (vm.changed(g.key)) vm.prev.s[g.key] ?: 0 else null
+    val summary = gaitSummary(cur, g.key)
+    SectionCard {
+        // heading: title, change note and summary; tap to fold / open
+        Row(
+            Modifier.fillMaxWidth().clickable { setFolded(!isFolded) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(g.label, style = MaterialTheme.typography.titleMedium)
+                    if (was != null) WasNote(was, Modifier.padding(start = 10.dp))
                 }
+                Text(
+                    summary, style = MaterialTheme.typography.bodySmall,
+                    color = if (summary == "Not graded") gk.muted else MaterialTheme.colorScheme.primary,
+                    fontWeight = if (summary == "Not graded") null else FontWeight.SemiBold,
+                )
             }
-            if (g.key.startsWith("lunge")) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                    Text("Pace", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(60.dp))
+            Text(if (isFolded) "Open ▾" else "Fold ▴", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+        AnimatedVisibility(!isFolded, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+            Column(Modifier.padding(top = 10.dp)) {
+                if (g.key.startsWith("lunge")) {
+                    StepLabel("Pace")
                     Toggle(listOf("walk" to "Walk", "trot" to "Trot"), cur.pc[g.key].orEmpty(), { vm.togglePace(g.key, it) })
                 }
-            }
-            val needsLimb = g.key != "rein"
-            Muted(
-                when {
-                    hasLimb -> "Limb affected (use + below for more):"
-                    needsLimb -> "Pick the limb affected to grade 1–5 and tick findings (0 = sound; plaiting and dishing don’t need a limb):"
-                    else -> "Pick the limb affected to grade 1–5 (0 = sound):"
-                },
-                Modifier.padding(top = 8.dp, bottom = 6.dp),
-            )
-            val chosen = Cfg.LIMB_KEYS.firstOrNull { cur.on("${g.key}|$it") }
-            ChipFlow(Cfg.LIMB_KEYS, { cur.on("${g.key}|$it") }, { vm.toggleTag("${g.key}|$it") }, { chosen == null || chosen == it })
-            Spacer(Modifier.height(8.dp))
-            ChipFlow(
-                gaitFindings(cur, g.key), { cur.on("${g.key}|$it") }, { vm.toggleTag("${g.key}|$it") },
-                { !needsLimb || hasLimb || it in Cfg.NO_LIMB_OBS || cur.on("${g.key}|$it") },
-            )
+                StepLabel("Leg", if (hasLimb) "Use “+ Add another leg” below if more than one." else "Pick a leg to grade 1–5" + if (needsLimb) " and tick findings." else ".")
+                val chosen = Cfg.LIMB_KEYS.firstOrNull { cur.on("${g.key}|$it") }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Cfg.LIMB_KEYS.forEach { l ->
+                        Pill(
+                            LIMB_NAMES[l] ?: l, cur.on("${g.key}|$l"), { vm.toggleTag("${g.key}|$l") },
+                            onColor = gk.accent2, enabled = chosen == null || chosen == l, small = true, minWidth = 0,
+                        )
+                    }
+                }
+                StepLabel("Grade")
+                ScoreRow(
+                    cur.s[g.key], 5,
+                    { v ->
+                        val wasSound = cur.s[g.key] == 0
+                        vm.toggleScore(g.key, v)
+                        if (v == 0 && !wasSound && !hasLimb) setFolded(true)
+                    },
+                    labels = listOf("0 Sound", "1", "2", "3", "4", "5"),
+                    isEnabled = { it == 0 || hasLimb },
+                )
+                StepLabel("Findings", if (needsLimb && !hasLimb) "Plaiting and dishing don’t need a leg." else null)
+                ChipFlow(
+                    gaitFindings(cur, g.key), { cur.on("${g.key}|$it") }, { vm.toggleTag("${g.key}|$it") },
+                    { !needsLimb || hasLimb || it in Cfg.NO_LIMB_OBS || cur.on("${g.key}|$it") },
+                )
 
-            cur.x[g.key].orEmpty().forEachIndexed { i, e ->
-                Row(Modifier.padding(top = 10.dp).height(IntrinsicSize.Min)) {
-                    Box(Modifier.width(3.dp).fillMaxHeight().background(gk.accent2))
-                    Column(Modifier.padding(start = 10.dp)) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Also", style = MaterialTheme.typography.labelLarge)
-                            Toggle(Cfg.LIMB_KEYS.map { it to it }, e.l, { vm.setExtraLimb(g.key, i, it) })
-                        }
-                        Spacer(Modifier.height(6.dp))
+                cur.x[g.key].orEmpty().forEachIndexed { i, e ->
+                    Column(
+                        Modifier.padding(top = 14.dp)
+                            .drawBehind { drawRect(gk.accent2, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) }
+                            .padding(start = 13.dp),
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            ScoreRow(e.s, 5, { vm.setExtraScore(g.key, i, it) }, isEnabled = { it == 0 || e.l.isNotEmpty() })
+                            Text("Another leg", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                             TextButton({ vm.removeExtra(g.key, i) }) { Text("Remove", color = gk.accent2) }
                         }
-                        Spacer(Modifier.height(6.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Cfg.LIMB_KEYS.forEach { l ->
+                                Pill(LIMB_NAMES[l] ?: l, e.l == l, { vm.setExtraLimb(g.key, i, l) }, onColor = gk.accent2, small = true, minWidth = 0)
+                            }
+                        }
+                        StepLabel("Grade")
+                        ScoreRow(e.s, 5, { vm.setExtraScore(g.key, i, it) }, labels = listOf("0 Sound", "1", "2", "3", "4", "5"), isEnabled = { it == 0 || e.l.isNotEmpty() })
+                        StepLabel("Findings")
                         ChipFlow(
                             extraFindings(g.key, e.l), { e.f[it] == true }, { vm.toggleExtraFinding(g.key, i, it) },
                             { g.key == "rein" || e.l.isNotEmpty() || it in Cfg.NO_LIMB_OBS || e.f[it] == true },
                         )
                     }
                 }
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton({ vm.addExtra(g.key) }) { Text("+ Add another leg") }
+                    Spacer(Modifier.weight(1f))
+                    TextButton({ setFolded(true) }) { Text("Done ▴") }
+                }
             }
-            TextButton({ vm.addExtra(g.key) }, Modifier.padding(top = 4.dp)) { Text("+ Add another limb") }
         }
     }
-    GaitGradeGuide()
+}
+
+@Composable
+private fun StepLabel(title: String, hint: String? = null) {
+    Row(Modifier.padding(top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
+        Text(title, style = MaterialTheme.typography.labelLarge)
+        if (hint != null) Text("  $hint", style = MaterialTheme.typography.bodySmall, color = LocalGk.current.muted)
+    }
 }
 
 private val AAEP_GRADES = listOf(
@@ -152,9 +221,9 @@ private val AAEP_GRADES = listOf(
 )
 
 @Composable
-private fun GaitGradeGuide() {
+private fun GradeList() {
     val gk = LocalGk.current
-    SectionCard("Grading guide", "AAEP lameness scale, 0 to 5.") {
+    Column(Modifier.padding(top = 4.dp)) {
         AAEP_GRADES.forEachIndexed { grade, text ->
             Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
                 Box(

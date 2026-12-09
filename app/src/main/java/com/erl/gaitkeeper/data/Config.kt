@@ -31,7 +31,7 @@ object Cfg {
     // ---- gait rows ----
     data class GaitRow(val key: String, val label: String, val obs: List<String>? = null)
     val GR = listOf(
-        GaitRow("walk", "Walk in hand"),
+        GaitRow("walk", "Walk in hand (straight)"),
         GaitRow("trotS", "Trot in hand (straight)"),
         GaitRow("lungeL", "Circle – left rein"),
         GaitRow("lungeR", "Circle – right rein"),

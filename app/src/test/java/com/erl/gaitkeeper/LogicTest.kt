@@ -253,7 +253,7 @@ class LogicTest {
         val ctx = VisitContext(horse, emptyList(), Visit(), v)
         val clin = Reports.clinical(ctx)
         assertTrue(clin, clin.contains("- Trot in hand (straight): 2/5 LF; findings: head nod"))
-        assertTrue(clin, clin.contains("- Walk in hand: 0/5; findings: plaiting."))
+        assertTrue(clin, clin.contains("- Walk in hand (straight): 0/5; findings: plaiting."))
         assertTrue(clin, clin.contains("- Circle – left rein: not graded; findings: plaiting."))
         val own = Reports.ownerSummary(ctx)
         assertTrue(own, own.contains("• Walk: I noticed plaiting (placing one foot in front of the other)."))
