@@ -300,6 +300,15 @@ object Reports {
             rom += "- $core" + (if (!first && (pa != a || pb != b)) " (was L$pa R$pb)" else "") +
                 (if (e.isNotEmpty()) " [end-feel ${e.joinToString(", ")}]" else "") + "."
         }
+        run {
+            val v = c["thliftC"] ?: 0
+            val e = Cfg.ENDF.filter { cur.on("thliftC|$it") }
+            if (v > 0 || e.isNotEmpty()) {
+                val pv = p["thliftC"] ?: 0
+                rom += "- Thoracic lift" + (if (v > 0) " reduced $v/3" else "") + (if (!first && pv != v) " (was $pv)" else "") +
+                    (if (e.isNotEmpty()) " [end-feel ${e.joinToString(", ")}]" else "") + "."
+            }
+        }
         out += if (rom.isEmpty()) listOf("- Nothing of note.") else rom
 
         // ---- conformation
@@ -548,6 +557,7 @@ object Reports {
             }
             joints += "• ${(JOINT_NAME[j.key] ?: j.label).replaceFirstChar { it.uppercase() }}: $where."
         }
+        v("thliftC").let { g -> if (g > 0) joints += "• Back lift (thoracic lift): ${romWord(g)}." }
         out += "Palpation assessment:\n" + (muscles + joints).joinToString("\n")
 
         // ---- neck and tendons stay conversational

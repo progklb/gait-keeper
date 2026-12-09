@@ -555,7 +555,7 @@ fun RomScreen(vm: AppViewModel) {
             SectionCard("${Cfg.sideName(sd)} side", "Tap a joint.", modifier = m) {
                 BodyMap(
                     R.drawable.map_lateral, 400f, 230f, 0f, 0f, 400f, 230f, sd == "L",
-                    romMarkers(vm, sd, open), { open = it + sd }, "${Cfg.sideName(sd)} side joints",
+                    romMarkers(vm, sd, open), { open = Cfg.romKey(it, sd) }, "${Cfg.sideName(sd)} side joints",
                 )
             }
         }
@@ -577,7 +577,7 @@ fun RomScreen(vm: AppViewModel) {
 }
 
 private fun romMarkers(vm: AppViewModel, sd: String, open: String?) = Cfg.RJ.map { r ->
-    val k = r.key + sd
+    val k = Cfg.romKey(r.key, sd)
     val v = vm.cur.s[k] ?: 0
     val neck = r.key == "cerv"
     // neck: 1 = reaches shoulder (most restricted) .. 3 = flank (best)
@@ -615,12 +615,13 @@ private fun RomRecorded(vm: AppViewModel, onOpen: (String) -> Unit, modifier: Mo
     val rows = mutableListOf<Triple<String, String, String>>()  // key, title, summary
     listOf("L", "R").forEach { sd ->
         Cfg.RJ.forEach { r ->
-            val k = r.key + sd
+            if (r.key in Cfg.RJ_MID && sd == "R") return@forEach
+            val k = Cfg.romKey(r.key, sd)
             val v = cur.s[k] ?: 0
             val ef = Cfg.ENDF.filter { cur.on("$k|$it") }
             val text = if (r.key == "cerv") (if (v != 0) "nose reaches ${Cfg.CERV[v.coerceIn(1, 3)].removePrefix("to ")}" else "")
             else listOfNotNull(if (v > 0) "$v/3" else null, ef.takeIf { it.isNotEmpty() }?.joinToString(", ")).joinToString(" · ")
-            if (text.isNotEmpty()) rows += Triple(k, "${Cfg.sideName(sd)} ${r.label}", text)
+            if (text.isNotEmpty()) rows += Triple(k, if (r.key in Cfg.RJ_MID) r.label else "${Cfg.sideName(sd)} ${r.label}", text)
         }
     }
     Cfg.EPAX.forEach { r ->
@@ -662,7 +663,7 @@ private fun RomDialog(vm: AppViewModel, k: String, onDismiss: () -> Unit) {
     } else {
         val sd = k.takeLast(1)
         val r = Cfg.RJ.first { it.key == k.dropLast(1) }
-        title = "${Cfg.sideName(sd)} ${r.label}"
+        title = if (sd == "C") "${r.label} (both sides)" else "${Cfg.sideName(sd)} ${r.label}"
         body = {
             if (r.key == "cerv") {
                 LabeledRow("Nose reaches…") { ScoreRow(cur.s[k], 3, { vm.toggleScore(k, it) }, min = 1, labels = Cfg.CERV.drop(1)) }

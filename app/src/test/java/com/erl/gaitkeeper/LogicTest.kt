@@ -324,4 +324,11 @@ class LogicTest {
         val back = Json.visitFromJson(Json.visitToJson(v))
         assertEquals("brachiocephalicus", back.mn["p_lneck_L"])
     }
+
+    @Test fun thoracicLiftIsOneGrade() {
+        val v = Visit(d = "x", s = mapOf("thliftC" to 2), t = mapOf("thliftC|firm" to true))
+        val ctx = VisitContext(horse, emptyList(), Visit(), v)
+        assertTrue(Reports.clinical(ctx).contains("- Thoracic lift reduced 2/3 [end-feel firm]."))
+        assertTrue(Reports.ownerSummary(ctx).contains("• Back lift (thoracic lift): stiffness."))
+    }
 }
