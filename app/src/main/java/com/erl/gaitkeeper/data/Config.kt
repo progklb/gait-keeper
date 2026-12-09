@@ -123,10 +123,11 @@ object Cfg {
         Joint("carpus", "Carpus", 234f, 171f), Joint("fetF", "Fetlock - fore", 211f, 201f),
         Joint("hip", "Hip", 119f, 78f), Joint("stifle", "Stifle", 144f, 115f),
         Joint("hock", "Hock", 136f, 161f), Joint("fetH", "Fetlock - hind", 172f, 202f),
-        Joint("thlift", "Thoracic lift", 214f, 62f),
+        // level with lateral Tx-Lx flexion, same spacing in front and behind
+        Joint("thlift", "Thoracic lift", 214f, 46f), Joint("pelflex", "Pelvic flexion", 146f, 46f),
     )
     /** ROM items graded once for the horse, not per side (shown on both maps, stored as key + "C"). */
-    val RJ_MID = setOf("thlift")
+    val RJ_MID = setOf("thlift", "pelflex")
     fun romKey(key: String, side: String) = key + if (key in RJ_MID) "C" else side
     data class ReportJoint(val key: String, val label: String)
     val JOINTS = listOf(

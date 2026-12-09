@@ -329,6 +329,12 @@ class LogicTest {
         val v = Visit(d = "x", s = mapOf("thliftC" to 2), t = mapOf("thliftC|firm" to true))
         val ctx = VisitContext(horse, emptyList(), Visit(), v)
         assertTrue(Reports.clinical(ctx).contains("- Thoracic lift reduced 2/3 [end-feel firm]."))
-        assertTrue(Reports.ownerSummary(ctx).contains("• Back lift (thoracic lift): stiffness."))
+        assertTrue(Reports.ownerSummary(ctx).contains("• Back lift: stiffness."))
+    }
+
+    @Test fun pelvicFlexionInReports() {
+        val ctx = VisitContext(horse, emptyList(), Visit(), Visit(d = "x", s = mapOf("pelflexC" to 3)))
+        assertTrue(Reports.clinical(ctx).contains("- Pelvic flexion reduced 3/3."))
+        assertTrue(Reports.ownerSummary(ctx).contains("• Pelvic flexion: reduced flexion."))
     }
 }
