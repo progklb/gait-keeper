@@ -33,6 +33,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.foundation.clickable
@@ -314,12 +319,11 @@ private fun LateralPalpation(vm: AppViewModel) {
                     Cfg.REG.map { r ->
                         val k = "p_${r.key}_$side"
                         val v = cur.s[k] ?: 0
-                        MapMarker(r.key, if (fl) 400 - r.x else r.x, r.y, v, markerLabel(cur, k), r.key == open, vm.changed(k) || vm.changed(toneKey(k)))
+                        MapMarker(r.key, if (fl) 400 - r.x else r.x, r.y, v, "$v", r.key == open, vm.changed(k) || vm.changed(toneKey(k)), toneColor(LocalGk.current, cur.s[toneKey(k)]))
                     },
                     { vm.palpSel = it; open = it }, "Horse body map",
                 )
-                ScoreLegend(showChanged = vm.saved.isNotEmpty())
-                Muted("Marker number = tenderness. A small “t” means tone is raised (t2 = +2), “lo” means low tone.", Modifier.padding(top = 4.dp))
+                ToneLegend(showChanged = vm.saved.isNotEmpty())
             }
         },
         detail = {
@@ -337,13 +341,39 @@ private fun LateralPalpation(vm: AppViewModel) {
 /** Score key for a muscle's tone grade: -1 low, 0 normal, 1–3 increased. */
 fun toneKey(k: String) = "tn_$k"
 
-/** Marker text: tenderness, plus tone when it's been graded away from normal. */
-private fun markerLabel(cur: com.erl.gaitkeeper.data.Visit, k: String): String {
-    val v = cur.s[k] ?: 0
-    return when (val t = cur.s[toneKey(k)]) {
-        null, 0 -> "$v"
-        -1 -> "$v·lo"
-        else -> "$v·t$t"
+/** Marker colour for a tone grade: low = lilac, normal / not graded = pale, +1..+3 = yellow → red. */
+private fun toneColor(gk: GkColors, t: Int?): androidx.compose.ui.graphics.Color {
+    return when {
+        t == null || t == 0 -> gk.score[0]
+        t < 0 -> TONE_LOW
+        else -> gk.score[t.coerceIn(1, 3)]
+    }
+}
+
+private val TONE_LOW = androidx.compose.ui.graphics.Color(0xFFB8B0E0)
+
+/** Key for the muscle maps: colour = tone, number = tenderness. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ToneLegend(showChanged: Boolean) {
+    val gk = LocalGk.current
+    Column(Modifier.padding(top = 8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Colour = tone:", fontSize = 12.sp, color = gk.muted, fontWeight = FontWeight.SemiBold)
+            listOf(TONE_LOW to "Low", gk.score[0] to "Normal", gk.score[1] to "+1 Mild", gk.score[2] to "+2 Moderate", gk.score[3] to "+3 Marked").forEach { (c, n) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(c).border(1.dp, gk.line, RoundedCornerShape(3.dp)))
+                    Spacer(Modifier.width(4.dp))
+                    Text(n, fontSize = 12.sp, color = gk.muted)
+                }
+            }
+            if (showChanged) Row(verticalAlignment = Alignment.CenterVertically) {
+                Dot(gk.accent2, 8)
+                Spacer(Modifier.width(4.dp))
+                Text("changed since last visit", fontSize = 12.sp, color = gk.muted)
+            }
+        }
+        Text("Number = tenderness (0–3).", fontSize = 12.sp, color = gk.muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -425,9 +455,10 @@ fun SpinalMap(vm: AppViewModel, dorsal: Boolean) {
     val r = set.first { selKey.startsWith(pre + it.id + "_") }
     val sd = selKey.takeLast(1)
     var open by remember { mutableStateOf<String?>(null) }
+    val gkc = LocalGk.current
     if (!dorsal) {
         // ventral muscles: tap opens a popup with tenderness and tone
-        markers.replaceAll { m -> m.copy(selected = m.id == open, label = markerLabel(cur, m.id), changed = m.changed || vm.changed(toneKey(m.id))) }
+        markers.replaceAll { m -> m.copy(selected = m.id == open, changed = m.changed || vm.changed(toneKey(m.id)), fill = toneColor(gkc, cur.s[toneKey(m.id)])) }
         MapDetail(
             map = {
                 SectionCard("Ventral map", "Tap a muscle to grade tenderness and tone.") {
@@ -436,7 +467,7 @@ fun SpinalMap(vm: AppViewModel, dorsal: Boolean) {
                         { k -> select(k); open = k }, "Ventral body map",
                         modifier = Modifier.fillMaxWidth(), maxHeight = 620.dp, labels = labels,
                     )
-                    ScoreLegend(showChanged = vm.saved.isNotEmpty())
+                    ToneLegend(showChanged = vm.saved.isNotEmpty())
                 }
             },
             detail = {
