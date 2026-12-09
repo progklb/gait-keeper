@@ -284,7 +284,7 @@ object Reports {
         Cfg.JOINTS.forEach { j ->
             val a = c[j.key + "L"] ?: 0
             val b = c[j.key + "R"] ?: 0
-            val e = listOf("L", "R").flatMap { x -> Cfg.ENDF.filter { cur.on("${j.key}$x|$it") }.map { "$x $it" } }
+            val e = listOf("L", "R").flatMap { x -> Cfg.ENDF_ALL.filter { cur.on("${j.key}$x|$it") }.map { "$x $it" } }
             if (a == 0 && b == 0 && e.isEmpty()) return@forEach
             val core = when {
                 a > 0 && b > 0 -> "${j.label} reduced range bilaterally" + when {
@@ -298,16 +298,16 @@ object Reports {
             }
             val pa = p[j.key + "L"] ?: 0; val pb = p[j.key + "R"] ?: 0
             rom += "- $core" + (if (!first && (pa != a || pb != b)) " (was L$pa R$pb)" else "") +
-                (if (e.isNotEmpty()) " [end-feel ${e.joinToString(", ")}]" else "") + "."
+                (if (e.isNotEmpty()) " [${if (j.key in Cfg.BACK_MOVES) "" else "end-feel "}${e.joinToString(", ")}]" else "") + "."
         }
         Cfg.RJ.filter { it.key in Cfg.RJ_MID }.forEach { j ->
             val k = j.key + "C"
             val v = c[k] ?: 0
-            val e = Cfg.ENDF.filter { cur.on("$k|$it") }
+            val e = Cfg.ENDF_ALL.filter { cur.on("$k|$it") }
             if (v > 0 || e.isNotEmpty()) {
                 val pv = p[k] ?: 0
                 rom += "- ${j.label}" + (if (v > 0) " reduced $v/3" else "") + (if (!first && pv != v) " (was $pv)" else "") +
-                    (if (e.isNotEmpty()) " [end-feel ${e.joinToString(", ")}]" else "") + "."
+                    (if (e.isNotEmpty()) " [${if (j.key in Cfg.BACK_MOVES) "" else "end-feel "}${e.joinToString(", ")}]" else "") + "."
             }
         }
         out += if (rom.isEmpty()) listOf("- Nothing of note.") else rom

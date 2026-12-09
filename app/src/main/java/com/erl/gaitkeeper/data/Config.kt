@@ -23,6 +23,11 @@ object Cfg {
     val SIF = listOf("clunk", "pain on compression testing", "heat", "swelling")
     val TTAGS = listOf("heat", "swelling", "thickening", "pain on stretch", "cut/wound")
     val ENDF = listOf("soft", "firm", "painful", "crepitus")
+    /** Back movements (thoracic lift, lateral flexion, pelvic flexion) use their own findings instead of end-feel. */
+    val BACK_MOVES = setOf("thlift", "latflex", "pelflex")
+    val BACK_F = listOf("resistant", "painful", "crepitus")
+    val ENDF_ALL = ENDF + "resistant"
+    fun endf(jointKey: String) = if (jointKey in BACK_MOVES) BACK_F else ENDF
     val FT = listOf("upright pastern", "long sloping pastern", "short pastern")
     /** Hoof conformation findings: ticked from the hoof markers on the palpation maps (stored as cf_fetF/cf_fetH keys). */
     val HOOF_FT = listOf("toe-in", "toe-out", "under-run heels", "long toe", "sheared heel", "wall flare", "boxy",
@@ -124,7 +129,7 @@ object Cfg {
         Joint("hip", "Hip", 119f, 78f), Joint("stifle", "Stifle", 144f, 115f),
         Joint("hock", "Hock", 136f, 161f), Joint("fetH", "Fetlock - hind", 172f, 202f),
         // level with lateral Tx-Lx flexion, same spacing in front and behind
-        Joint("thlift", "Thoracic lift", 214f, 46f), Joint("pelflex", "Pelvic flexion", 146f, 46f),
+        Joint("thlift", "Thoracic lift", 214f, 46f), Joint("pelflex", "Pelvic flexion", 125f, 46f),
     )
     /** ROM items graded once for the horse, not per side (shown on both maps, stored as key + "C"). */
     val RJ_MID = setOf("thlift", "pelflex")

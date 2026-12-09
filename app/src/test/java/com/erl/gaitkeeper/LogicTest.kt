@@ -326,9 +326,9 @@ class LogicTest {
     }
 
     @Test fun thoracicLiftIsOneGrade() {
-        val v = Visit(d = "x", s = mapOf("thliftC" to 2), t = mapOf("thliftC|firm" to true))
+        val v = Visit(d = "x", s = mapOf("thliftC" to 2), t = mapOf("thliftC|resistant" to true))
         val ctx = VisitContext(horse, emptyList(), Visit(), v)
-        assertTrue(Reports.clinical(ctx).contains("- Thoracic lift reduced 2/3 [end-feel firm]."))
+        assertTrue(Reports.clinical(ctx).contains("- Thoracic lift reduced 2/3 [resistant]."))
         assertTrue(Reports.ownerSummary(ctx).contains("• Back lift: stiffness."))
     }
 

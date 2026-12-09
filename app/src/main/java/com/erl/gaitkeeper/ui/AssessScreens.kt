@@ -618,7 +618,7 @@ private fun RomRecorded(vm: AppViewModel, onOpen: (String) -> Unit, modifier: Mo
             if (r.key in Cfg.RJ_MID && sd == "R") return@forEach
             val k = Cfg.romKey(r.key, sd)
             val v = cur.s[k] ?: 0
-            val ef = Cfg.ENDF.filter { cur.on("$k|$it") }
+            val ef = Cfg.ENDF_ALL.filter { cur.on("$k|$it") }
             val text = if (r.key == "cerv") (if (v != 0) "nose reaches ${Cfg.CERV[v.coerceIn(1, 3)].removePrefix("to ")}" else "")
             else listOfNotNull(if (v > 0) "$v/3" else null, ef.takeIf { it.isNotEmpty() }?.joinToString(", ")).joinToString(" · ")
             if (text.isNotEmpty()) rows += Triple(k, if (r.key in Cfg.RJ_MID) r.label else "${Cfg.sideName(sd)} ${r.label}", text)
@@ -669,7 +669,9 @@ private fun RomDialog(vm: AppViewModel, k: String, onDismiss: () -> Unit) {
                 LabeledRow("Nose reaches…") { ScoreRow(cur.s[k], 3, { vm.toggleScore(k, it) }, min = 1, labels = Cfg.CERV.drop(1)) }
             } else {
                 LabeledRow("Mobilisation response 0–3") { ScoreRow(cur.s[k], 3, { vm.toggleScore(k, it) }) }
-                LabeledRow("End-feel") { ChipFlow(Cfg.ENDF, { cur.on("$k|$it") }, { vm.toggleTag("$k|$it") }) }
+                // back movements: resistant / painful / crepitus; older soft or firm ticks stay visible so they can be cleared
+                val opts = Cfg.endf(r.key) + Cfg.ENDF_ALL.filter { it !in Cfg.endf(r.key) && cur.on("$k|$it") }
+                LabeledRow(if (r.key in Cfg.BACK_MOVES) "Findings" else "End-feel") { ChipFlow(opts, { cur.on("$k|$it") }, { vm.toggleTag("$k|$it") }) }
                 Muted("0 = moves freely, 3 = marked resistance or pain.")
             }
         }
