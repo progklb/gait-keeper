@@ -193,7 +193,7 @@ object Reports {
         }
         fun tendonF() = listOf("F" to "fore", "H" to "hind").flatMap { (end, word) ->
             Cfg.TS.mapNotNull { s ->
-                pairFinding("$word ${s.key}", "pain on palpation", "p_t_L${end}_${s.key}", "p_t_R${end}_${s.key}", Cfg.TTAGS)
+                pairFinding("$word ${s.short}", "pain on palpation", "p_t_L${end}_${s.key}", "p_t_R${end}_${s.key}", Cfg.TLOC + Cfg.TTAGS)
                     ?.let { it to maxOf(c["p_t_L${end}_${s.key}"] ?: 0, c["p_t_R${end}_${s.key}"] ?: 0) }
             }
         }
@@ -555,7 +555,7 @@ object Reports {
         }
         if (jn.isNotEmpty()) out += jn.joinToString(" ")
 
-        val tend = Cfg.LIMBS.flatMap { l -> Cfg.TS.map { s -> "p_t_${l.key}_${s.key}" to "${l.label.lowercase()} ${s.key}" } }
+        val tend = Cfg.LIMBS.flatMap { l -> Cfg.TS.map { s -> "p_t_${l.key}_${s.key}" to "${l.label.lowercase()} ${s.short}" } }
         val tn = tend.filter { v(it.first) >= 1 }
         val tb = tend.filter { v(it.first) >= 2 }
         if (tn.isNotEmpty()) out += "I also picked up some sensitivity in the ${oxford(tn.map { it.second })}." +

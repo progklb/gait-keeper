@@ -567,6 +567,7 @@ private fun TendonMap(vm: AppViewModel) {
         detail = {
             val kk = k(sel.key)
             SectionCard("${Cfg.LIMBS.first { it.key == limb }.label} · ${sel.label}") {
+                LabeledRow("Where") { ChipFlow(Cfg.TLOC, { cur.on("$kk|$it") }, { vm.toggleTag("$kk|$it") }) }
                 LabeledRow("Pain on palpation 0–3") { ScoreRow(cur.s[kk], 3, { vm.setScore(kk, it) }) }
                 LabeledRow("Findings") { ChipFlow(Cfg.TTAGS, { cur.on("$kk|$it") }, { vm.toggleTag("$kk|$it") }) }
                 Muted("These scores and findings are saved for this limb only.")

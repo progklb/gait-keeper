@@ -99,12 +99,15 @@ object Cfg {
     // ---- tendons ----
     data class Limb(val key: String, val label: String)
     val LIMBS = listOf(Limb("LF", "Left fore"), Limb("RF", "Right fore"), Limb("LH", "Left hind"), Limb("RH", "Right hind"))
-    data class Structure(val key: String, val label: String, val x: Float, val y: Float)
+    data class Structure(val key: String, val label: String, val x: Float, val y: Float, val short: String = key)
     val TS = listOf(
         Structure("DDFT", "Deep digital flexor tendon (DDFT)", 158f, 587f),
         Structure("SDFT", "Superficial digital flexor tendon (SDFT)", 243f, 200f),
         Structure("SL", "Suspensory ligament (SL)", 228f, 409f),
+        Structure("EXT", "Extensor tendon (common / long digital)", 170f, 290f, "extensor tendon"),
     )
+    /** Where along a tendon the finding is: stored as tags on the structure's key. */
+    val TLOC = listOf("proximal", "middle", "distal")
 
     // ---- ROM ----
     data class Joint(val key: String, val label: String, val x: Float, val y: Float)

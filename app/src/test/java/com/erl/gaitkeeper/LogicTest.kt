@@ -296,4 +296,13 @@ class LogicTest {
         val next = carryForward(Visit(d = "1", s = mapOf("p_tmj_L" to 2)), "2")!!
         assertFalse("p_tmj_L" in next.s)
     }
+
+    @Test fun tendonLocationAndExtensor() {
+        val v = Visit(d = "x", s = mapOf("p_t_LF_SDFT" to 2, "p_t_RH_EXT" to 1), t = mapOf("p_t_LF_SDFT|proximal" to true, "p_t_LF_SDFT|heat" to true))
+        val ctx = VisitContext(horse, emptyList(), Visit(), v)
+        val c = Reports.clinical(ctx)
+        assertTrue(c, c.contains("Left fore SDFT pain on palpation 2/3 [L: proximal, heat]"))
+        assertTrue(c, c.contains("Right hind extensor tendon pain on palpation 1/3"))
+        assertTrue(Reports.ownerSummary(ctx).contains("right hind extensor tendon"))
+    }
 }
