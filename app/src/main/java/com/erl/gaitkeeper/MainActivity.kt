@@ -155,7 +155,7 @@ private fun Header(vm: AppViewModel) {
                 AnimatedContent(p?.id to vm.saved.size, label = "sub") { _ ->
                     Text(
                         if (p == null) "Equine physio assessment · no patient open"
-                        else listOf(p.name, p.details).filter { it.isNotBlank() }.joinToString(" · ") + " · Visit ${vm.saved.size + 1} – ${vm.cur.d}",
+                        else listOf(p.name, p.details).filter { it.isNotBlank() }.joinToString(" · ") + " · " + visitHeader(vm.saved.size, vm.cur.d),
                         style = MaterialTheme.typography.bodySmall, color = gk.onHeader.copy(alpha = 0.8f),
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
@@ -267,3 +267,7 @@ private fun Body(vm: AppViewModel, modifier: Modifier) {
         }
     }
 }
+
+/** Header text: only saved visits are counted; the open one is "not saved yet" until Save visit. */
+fun visitHeader(saved: Int, date: String) =
+    (if (saved == 0) "No visits saved" else "$saved visit${if (saved == 1) "" else "s"} saved") + " · $date visit not saved yet"
