@@ -290,18 +290,7 @@ fun ConformationScreen(vm: AppViewModel) {
 // ============================================================== Palpation
 
 @Composable
-fun PalpationScreen(vm: AppViewModel) {
-    val view = if (vm.palpView == PalpView.TENDONS) PalpView.TENDONS else PalpView.LATERAL
-    Toggle(
-        listOf(PalpView.LATERAL.name to "Muscles", PalpView.TENDONS.name to "Tendons & ligaments"),
-        view.name, { vm.palpView = PalpView.valueOf(it) }, Modifier.padding(bottom = 12.dp),
-    )
-    when (view) {
-        PalpView.TENDONS -> TendonMap(vm)
-        else -> BothSidesPalpation(vm)
-    }
-}
-
+fun PalpationScreen(vm: AppViewModel) = BothSidesPalpation(vm)
 
 private fun lateralMarkers(vm: AppViewModel, gk: GkColors, side: String, open: String?): List<MapMarker> {
     val fl = side == "L"
@@ -325,6 +314,7 @@ private fun lateralTags(key: String) = if (key == "tail") Cfg.TAIL_TAGS else Cfg
 private fun BothSidesPalpation(vm: AppViewModel) {
     val gk = LocalGk.current
     var open by remember { mutableStateOf<Pair<String, String>?>(null) }  // side to region key
+    var openTendon by remember { mutableStateOf<String?>(null) }  // full key, e.g. p_t_LF_SDFT
     BoxWithConstraints {
         val wide = maxWidth >= 720.dp
         val left: @Composable (Modifier) -> Unit = { m ->
@@ -343,18 +333,28 @@ private fun BothSidesPalpation(vm: AppViewModel) {
             if (wide) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { left(Modifier.weight(1f)); right(Modifier.weight(1f)) }
             else { left(Modifier); right(Modifier) }
             ToneLegend(showChanged = vm.saved.isNotEmpty())
-            Spacer(Modifier.height(10.dp))
-            Muted("Hoof markers: number = hoof findings ticked.", Modifier.padding(top = 2.dp))
-            Spacer(Modifier.height(10.dp))
-            RecordedCard(vm, listOf("L", "R").flatMap { sd ->
+            Muted("Hoof markers: number = hoof findings ticked.", Modifier.padding(top = 2.dp, bottom = 10.dp))
+            val items = listOf("L", "R").flatMap { sd ->
                 Cfg.REG.map { r -> "p_${r.key}_$sd" to "${Cfg.sideName(sd)} ${r.label}" } +
                     Cfg.HOOVES.map { h -> "cf_${h.id}$sd" to "${Cfg.sideName(sd)} ${h.label.lowercase()}" }
-            }) { k ->
-                open = if (k.startsWith("cf_")) k.takeLast(1) to "hoof_" + k.removePrefix("cf_").dropLast(1)
-                else k.takeLast(1) to k.removePrefix("p_").dropLast(2)
+            } + Cfg.LIMBS.flatMap { l -> Cfg.TS.map { t -> "p_t_${l.key}_${t.key}" to "${l.label} ${t.label}" } }
+            val onOpen: (String) -> Unit = { k ->
+                when {
+                    k.startsWith("p_t_") -> openTendon = k
+                    k.startsWith("cf_") -> open = k.takeLast(1) to "hoof_" + k.removePrefix("cf_").dropLast(1)
+                    else -> open = k.takeLast(1) to k.removePrefix("p_").dropLast(2)
+                }
+            }
+            if (wide) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TendonCard(vm, openTendon, { openTendon = it }, Modifier.weight(0.85f))
+                RecordedCard(vm, items, onOpen, Modifier.weight(1.15f))
+            } else {
+                TendonCard(vm, openTendon, { openTendon = it }, Modifier)
+                RecordedCard(vm, items, onOpen, Modifier)
             }
         }
     }
+    openTendon?.let { TendonDialog(vm, it) { openTendon = null } }
     open?.let { (sd, key) ->
         if (key.startsWith("hoof_")) {
             val h = Cfg.HOOVES.first { "hoof_${it.id}" == key }
@@ -468,14 +468,14 @@ private fun MuscleDialog(vm: AppViewModel, title: String, k: String, tags: List<
 
 /** Side panel listing what's been recorded on this view, so nothing needs to stay open. */
 @Composable
-private fun RecordedCard(vm: AppViewModel, items: List<Pair<String, String>>, onOpen: (String) -> Unit) {
+private fun RecordedCard(vm: AppViewModel, items: List<Pair<String, String>>, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     val cur = vm.cur
     val rows = items.filter { (k, _) -> (cur.s[k] ?: 0) > 0 || (cur.s[toneKey(k)] ?: 0) != 0 || cur.t.any { (t, on) -> on && t.startsWith("$k|") } }
-    SectionCard("Recorded today", if (rows.isEmpty()) "Nothing yet. Tap a muscle on the map to grade it." else "Tap a line to change it.") {
+    SectionCard("Recorded today", if (rows.isEmpty()) "Nothing yet. Tap a muscle, hoof or tendon to grade it." else "Tap a line to change it.", modifier = modifier) {
         rows.forEachIndexed { i, (k, label) ->
             if (i > 0) HorizontalDivider(color = LocalGk.current.line)
             val parts = listOfNotNull(
-                (cur.s[k] ?: 0).takeIf { it > 0 }?.let { "tender $it/3" },
+                (cur.s[k] ?: 0).takeIf { it > 0 }?.let { if (k.startsWith("p_t_")) "pain $it/3" else "tender $it/3" },
                 when (val t = cur.s[toneKey(k)]) { null, 0 -> null; -1 -> "low tone"; else -> "tone +$t" },
                 cur.t.filter { (t, on) -> on && t.startsWith("$k|") }.keys.map { it.substringAfter("|") }.takeIf { it.isNotEmpty() }?.joinToString(", "),
             )
@@ -487,41 +487,52 @@ private fun RecordedCard(vm: AppViewModel, items: List<Pair<String, String>>, on
     }
 }
 
+/** Tendons & ligaments for one limb at a time; tap a structure to grade it in a popup. */
 @Composable
-private fun TendonMap(vm: AppViewModel) {
+private fun TendonCard(vm: AppViewModel, open: String?, onOpen: (String) -> Unit, modifier: Modifier) {
     val cur = vm.cur
     val limb = vm.tendonLimb
     val mirror = limb.startsWith("R")
-    val sel = Cfg.TS.first { it.key == vm.tendonSel }
     fun k(s: String) = "p_t_${limb}_$s"
     val markers = Cfg.TS.map { s ->
         val v = cur.s[k(s.key)] ?: 0
-        MapMarker(s.key, if (mirror) 280 - s.x else s.x, s.y, v, "$v", s.key == sel.key)
+        MapMarker(s.key, if (mirror) 280 - s.x else s.x, s.y, v, "$v", k(s.key) == open)
     }
     val lines = Cfg.TS.map { s -> MapLine(if (mirror) 280 - s.x else s.x, s.y, 292f, s.y) }
     val labels = Cfg.TS.map { s -> MapLabel(298f, s.y + 4, s.key, 11f, bold = true) }
-    MapDetail(
-        map = {
-            SectionCard("Tendons & ligaments", "Each limb is its own assessment. Pick a limb, then tap a structure on the picture.") {
-                Toggle(Cfg.LIMBS.map { it.key to it.key }, limb, { vm.tendonLimb = it }, Modifier.padding(bottom = 8.dp))
-                BodyMap(
-                    R.drawable.map_tendon, 370f, 668f, 0f, 0f, 280f, 668f, mirror, markers,
-                    { vm.tendonSel = it }, "Tendon and ligament map",
-                    modifier = Modifier.fillMaxWidth(), maxHeight = 600.dp, labels = labels, lines = lines,
-                )
-                ScoreLegend(showChanged = false)
-            }
-        },
-        detail = {
-            val kk = k(sel.key)
-            SectionCard("${Cfg.LIMBS.first { it.key == limb }.label} · ${sel.label}") {
-                LabeledRow("Where") { ChipFlow(Cfg.tloc(sel.key), { cur.on("$kk|$it") }, { vm.toggleTag("$kk|$it") }) }
+    SectionCard("Tendons & ligaments", "Pick a limb, then tap a structure.", modifier = modifier) {
+        Toggle(Cfg.LIMBS.map { it.key to it.key }, limb, { vm.tendonLimb = it }, Modifier.padding(bottom = 8.dp))
+        BodyMap(
+            R.drawable.map_tendon, 370f, 668f, 0f, 0f, 280f, 668f, mirror, markers,
+            { onOpen(k(it)) }, "Tendon and ligament map",
+            modifier = Modifier.fillMaxWidth(), maxHeight = 520.dp, labels = labels, lines = lines,
+        )
+        Muted("Number = pain on palpation (0–3).")
+    }
+}
+
+@Composable
+private fun TendonDialog(vm: AppViewModel, kk: String, onDismiss: () -> Unit) {
+    val cur = vm.cur
+    val limb = kk.removePrefix("p_t_").substringBefore("_")
+    val s = Cfg.TS.first { kk.endsWith("_${it.key}") }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        androidx.compose.material3.Surface(
+            shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp,
+            modifier = Modifier.widthIn(max = 560.dp),
+        ) {
+            Column(Modifier.padding(20.dp)) {
+                Text("${Cfg.LIMBS.first { it.key == limb }.label} · ${s.label}", style = MaterialTheme.typography.titleLarge)
+                LabeledRow("Where") { ChipFlow(Cfg.tloc(s.key), { cur.on("$kk|$it") }, { vm.toggleTag("$kk|$it") }) }
                 LabeledRow("Pain on palpation 0–3") { ScoreRow(cur.s[kk], 3, { vm.setScore(kk, it) }) }
                 LabeledRow("Findings") { ChipFlow(Cfg.TTAGS, { cur.on("$kk|$it") }, { vm.toggleTag("$kk|$it") }) }
-                Muted("These scores and findings are saved for this limb only.")
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Spacer(Modifier.weight(1f))
+                    androidx.compose.material3.Button(onDismiss) { Text("Done") }
+                }
             }
-        },
-    )
+        }
+    }
 }
 
 // ============================================================== ROM
