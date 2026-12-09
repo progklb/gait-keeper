@@ -33,6 +33,8 @@ data class Visit(
     val po: Map<String, String> = emptyMap(),
     val pr: Map<String, String> = emptyMap(),
     val ps: Map<String, String> = emptyMap(),
+    /** Muscle notes per palpation key, e.g. "p_lneck_L" to "brachiocephalicus". Physio report only. */
+    val mn: Map<String, String> = emptyMap(),
 ) {
     /** A plan item with its dose, e.g. "Hand walk: 10 min, daily". */
     fun planLine(item: String): String {
@@ -127,6 +129,7 @@ object Json {
         if (v.po.isNotEmpty()) put("po", JSONObject(v.po))
         if (v.pr.isNotEmpty()) put("pr", JSONObject(v.pr))
         if (v.ps.isNotEmpty()) put("ps", JSONObject(v.ps))
+        if (v.mn.isNotEmpty()) put("mn", JSONObject(v.mn))
     }
 
     fun visitFromJson(o: JSONObject): Visit {
@@ -169,6 +172,7 @@ object Json {
             rc = o.optString("rc", ""),
             pt = strMap(o.optJSONObject("pt")), po = strMap(o.optJSONObject("po")),
             pr = strMap(o.optJSONObject("pr")), ps = strMap(o.optJSONObject("ps")),
+            mn = strMap(o.optJSONObject("mn")),
         )
     }
 

@@ -363,7 +363,7 @@ private fun BothSidesPalpation(vm: AppViewModel) {
             HoofDialog(vm, "${Cfg.sideName(sd)} ${h.label.lowercase()}", "cf_${h.id}$sd") { open = null }
         } else {
             val r = Cfg.REG.first { it.key == key }
-            MuscleDialog(vm, "${Cfg.sideName(sd)} ${r.label}", "p_${r.key}_$sd", lateralTags(r.key)) { open = null }
+            MuscleDialog(vm, "${Cfg.sideName(sd)} ${r.label}", "p_${r.key}_$sd", lateralTags(r.key), notes = r.key in Cfg.NOTE_REGIONS) { open = null }
         }
     }
 }
@@ -444,7 +444,7 @@ private fun MuscleGrades(vm: AppViewModel, k: String, tags: List<String>) {
 /** Popup for one muscle: tenderness 0–3, tone, and findings. Opens only when a muscle is tapped. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MuscleDialog(vm: AppViewModel, title: String, k: String, tags: List<String>, onDismiss: () -> Unit) {
+private fun MuscleDialog(vm: AppViewModel, title: String, k: String, tags: List<String>, notes: Boolean = false, onDismiss: () -> Unit) {
     val cur = vm.cur
     val tk = toneKey(k)
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
@@ -455,6 +455,15 @@ private fun MuscleDialog(vm: AppViewModel, title: String, k: String, tags: List<
             Column(Modifier.padding(20.dp)) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
                 MuscleGrades(vm, k, tags)
+                if (notes) {
+                    LabeledRow("Which muscles?") {
+                        OutlinedTextField(
+                            vm.cur.mn[k] ?: "", { vm.setMuscleNote(k, it) }, Modifier.fillMaxWidth(),
+                            placeholder = { Text("e.g. brachiocephalicus") }, singleLine = false, maxLines = 3,
+                        )
+                    }
+                    Muted("Goes in the physio report only.")
+                }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Spacer(Modifier.weight(1f))
                     androidx.compose.material3.Button(onDismiss) { Text("Done") }
@@ -468,7 +477,7 @@ private fun MuscleDialog(vm: AppViewModel, title: String, k: String, tags: List<
 @Composable
 private fun RecordedCard(vm: AppViewModel, items: List<Pair<String, String>>, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     val cur = vm.cur
-    val rows = items.filter { (k, _) -> (cur.s[k] ?: 0) > 0 || (cur.s[toneKey(k)] ?: 0) != 0 || cur.t.any { (t, on) -> on && t.startsWith("$k|") } }
+    val rows = items.filter { (k, _) -> (cur.s[k] ?: 0) > 0 || (cur.s[toneKey(k)] ?: 0) != 0 || cur.t.any { (t, on) -> on && t.startsWith("$k|") } || !cur.mn[k].isNullOrBlank() }
     SectionCard("Recorded today", if (rows.isEmpty()) "Nothing yet. Tap a muscle, hoof or tendon to grade it." else "Tap a line to change it.", modifier = modifier) {
         rows.forEachIndexed { i, (k, label) ->
             if (i > 0) HorizontalDivider(color = LocalGk.current.line)
@@ -476,6 +485,7 @@ private fun RecordedCard(vm: AppViewModel, items: List<Pair<String, String>>, on
                 (cur.s[k] ?: 0).takeIf { it > 0 }?.let { if (k.startsWith("p_t_")) "pain $it/3" else "tender $it/3" },
                 when (val t = cur.s[toneKey(k)]) { null, 0 -> null; -1 -> "low tone"; else -> "tone +$t" },
                 cur.t.filter { (t, on) -> on && t.startsWith("$k|") }.keys.map { it.substringAfter("|") }.takeIf { it.isNotEmpty() }?.joinToString(", "),
+                cur.mn[k]?.trim()?.ifEmpty { null }?.let { "“$it”" },
             )
             Column(Modifier.fillMaxWidth().clickable { onOpen(k) }.padding(vertical = 8.dp)) {
                 Text(label, style = MaterialTheme.typography.titleSmall)

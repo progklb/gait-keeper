@@ -191,9 +191,7 @@ fun TrendKey() {
         TrendBadge(com.erl.gaitkeeper.Trend.BETTER)
         Text(" better than last visit   ", fontSize = 12.sp, color = gk.muted)
         TrendBadge(com.erl.gaitkeeper.Trend.WORSE)
-        Text(" worse   ", fontSize = 12.sp, color = gk.muted)
-        TrendBadge(com.erl.gaitkeeper.Trend.MIXED)
-        Text(" mixed", fontSize = 12.sp, color = gk.muted)
+        Text(" worse than last visit", fontSize = 12.sp, color = gk.muted)
     }
 }
 

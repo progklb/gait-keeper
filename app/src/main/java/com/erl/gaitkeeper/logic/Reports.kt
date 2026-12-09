@@ -260,6 +260,12 @@ object Reports {
         if (muscle.isNotEmpty()) { any = true; out += "- ${muscle.joinToString("; ") { it.first }}." }
         val tone = toneF()
         if (tone.isNotEmpty()) { any = true; out += "- Tone: ${tone.joinToString("; ")}." }
+        val notes = listOf("L", "R").flatMap { sd ->
+            Cfg.REG.filter { it.key in Cfg.NOTE_REGIONS }.mapNotNull { r ->
+                cur.mn["p_${r.key}_$sd"]?.trim()?.ifEmpty { null }?.let { "${Cfg.sideName(sd)} ${lcl(r.label)}: $it" }
+            }
+        }
+        if (notes.isNotEmpty()) { any = true; out += "- Muscles specified: ${notes.joinToString("; ")}." }
         listOf("Dorsal" to dorsalF(), "Tendons / ligaments" to tendonF()).forEach { (group, list) ->
             if (list.isNotEmpty()) { any = true; out += "- $group: ${list.joinToString("; ") { it.first }}." }
         }

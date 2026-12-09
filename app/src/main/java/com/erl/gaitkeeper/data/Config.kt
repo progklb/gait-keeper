@@ -60,6 +60,10 @@ object Cfg {
         Region("h_abd", "Abdominals", 185f, 81f), Region("h_add", "Adductors", 98f, 113f),
     )
 
+    /** Lateral regions that get a free-text box for naming the exact muscles (physio report only). */
+    val NOTE_REGIONS = setOf("uneck", "mneck", "lneck", "withers", "newreg", "thor3", "lumbar", "gluteal",
+        "hamstring", "hamstringD", "h_add", "hipflex", "h_abd")
+
     /** Palpation score keys that no longer have a place on any map (old ventral map, TMJ now on ROM). */
     val RETIRED_VENTRAL = listOf("pec", "rec", "obl", "ilp").flatMap { id -> listOf("L", "R").map { "p_h_${id}_$it" } } +
         listOf("p_tmj_L", "p_tmj_R")

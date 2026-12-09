@@ -273,6 +273,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleModality(m: String) = edit { v -> v.copy(m = if (m in v.m) v.m - m else v.m + m) }
     fun setTreatmentNotes(t: String) = edit { it.copy(n = t) }
     fun setConfNotes(t: String) = edit { it.copy(cn = t) }
+    fun setMuscleNote(key: String, t: String) = edit { v -> v.copy(mn = if (t.isBlank()) v.mn - key else v.mn + (key to t)) }
 
     fun togglePlan(item: String) = edit { v -> v.copy(pl = if (item in v.pl) v.pl - item else v.pl + item) }
     fun setPlanLong(item: String, t: String) = edit { v -> v.copy(pt = v.pt + (item to t)) }
@@ -361,7 +362,8 @@ enum class Trend {
     companion object {
         fun of(deltas: List<Int>): Trend {
             val up = deltas.any { it > 0 }; val down = deltas.any { it < 0 }
-            return when { up && down -> MIXED; up -> WORSE; down -> BETTER; else -> NONE }
+            // mixed (one better, one worse) shows no badge for now
+            return when { up && down -> NONE; up -> WORSE; down -> BETTER; else -> NONE }
         }
     }
 }

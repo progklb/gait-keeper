@@ -312,7 +312,16 @@ class LogicTest {
         assertEquals(Trend.BETTER, Trend.of(listOf(badness("p_x_L", 1) - badness("p_x_L", 2))))
         assertEquals(Trend.WORSE, Trend.of(listOf(badness("tn_p_x_L", -1) - badness("tn_p_x_L", 0))))
         assertEquals(Trend.BETTER, Trend.of(listOf(badness("cervL", 3) - badness("cervL", 1))))  // flank beats shoulder
-        assertEquals(Trend.MIXED, Trend.of(listOf(-1, 1)))
+        assertEquals(Trend.NONE, Trend.of(listOf(-1, 1)))  // mixed shows nothing for now
         assertEquals(Trend.NONE, Trend.of(listOf(0, 0)))
+    }
+
+    @Test fun muscleNotesPhysioOnly() {
+        val v = Visit(d = "x", s = mapOf("p_lneck_L" to 2), mn = mapOf("p_lneck_L" to "brachiocephalicus"))
+        val ctx = VisitContext(horse, emptyList(), Visit(), v)
+        assertTrue(Reports.clinical(ctx).contains("- Muscles specified: Left lower neck: brachiocephalicus."))
+        assertFalse(Reports.ownerSummary(ctx).contains("brachiocephalicus"))
+        val back = Json.visitFromJson(Json.visitToJson(v))
+        assertEquals("brachiocephalicus", back.mn["p_lneck_L"])
     }
 }
