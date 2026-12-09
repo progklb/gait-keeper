@@ -318,6 +318,8 @@ object Reports {
         "plaiting" to "plaiting (placing one foot in front of the other)",
         "wide hoof placement" to "hooves placed wider apart than usual",
         "dishing" to "some dishing of the front foot", "hock wobble" to "a wobble at the hock",
+        "high head carriage" to "a high head carriage", "low head carriage" to "a low head carriage",
+        "holds back rigid" to "a tendency to hold the back rigid",
         "resists" to "some resistance", "hollows back" to "hollowing of the back",
         "drags hoof" to "some hoof dragging", "uneven steps" to "uneven steps",
     )

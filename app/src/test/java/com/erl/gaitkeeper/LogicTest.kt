@@ -260,4 +260,10 @@ class LogicTest {
         assertTrue(own, own.contains("• Circle on the left rein: I noticed plaiting"))
         assertTrue(own, own.contains("stiffness in the left front leg, with a head nod"))
     }
+
+    @Test fun headCarriageNeedsNoLimb() {
+        val v = Visit(d = "x", s = mapOf("trotS" to 0), t = mapOf("trotS|high head carriage" to true, "trotS|holds back rigid" to true))
+        val own = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
+        assertTrue(own, own.contains("• Trot in a straight line: I noticed a high head carriage and a tendency to hold the back rigid."))
+    }
 }

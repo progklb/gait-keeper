@@ -163,7 +163,7 @@ private fun GaitRowCard(vm: AppViewModel, g: Cfg.GaitRow, isFolded: Boolean, set
                     labels = listOf("0 Sound", "1", "2", "3", "4", "5"),
                     isEnabled = { it == 0 || hasLimb },
                 )
-                StepLabel("Findings", if (needsLimb && !hasLimb) "Plaiting and dishing don’t need a leg." else null)
+                StepLabel("Findings", if (needsLimb && !hasLimb) "Plaiting, dishing, head carriage and holds back rigid don’t need a leg." else null)
                 ChipFlow(
                     gaitFindings(cur, g.key), { cur.on("${g.key}|$it") }, { vm.toggleTag("${g.key}|$it") },
                     { !needsLimb || hasLimb || it in Cfg.NO_LIMB_OBS || cur.on("${g.key}|$it") },
