@@ -252,39 +252,56 @@ private fun GradeList() {
 
 @Composable
 fun ConformationScreen(vm: AppViewModel) {
+    // both sides on one page; tap a point to tick findings in a popup (midline points are shared by both maps)
     val cur = vm.cur
-    val side = vm.confSide
-    val fl = side == "L"
-    fun key(id: String) = "cf_" + id + if (id in Cfg.CF_MID) "" else side
-    val sel = Cfg.CF.firstOrNull { it.id == vm.confSel } ?: Cfg.CF[0]
-    MapDetail(
-        map = {
-            SectionCard("Conformation", "Tap a point, then tick what you see. Each marker shows how many findings are ticked.", trailing = {
-                Toggle(listOf("L" to "Left", "R" to "Right"), side, { vm.confSide = it })
-            }) {
+    var open by remember { mutableStateOf<Pair<String, String>?>(null) }  // side to point id
+    fun key(id: String, side: String) = "cf_" + id + if (id in Cfg.CF_MID) "" else side
+    BoxWithConstraints {
+        val wide = maxWidth >= 720.dp
+        val side: @Composable (String, Modifier) -> Unit = { sd, m ->
+            SectionCard("${Cfg.sideName(sd)} side", "Tap a point. Each marker shows how many findings are ticked.", modifier = m) {
                 BodyMap(
-                    R.drawable.map_lateral, 400f, 230f, 0f, 0f, 400f, 230f, fl,
+                    R.drawable.map_lateral, 400f, 230f, 0f, 0f, 400f, 230f, sd == "L",
                     Cfg.CF.map { r ->
-                        val n = r.tags.count { cur.on(key(r.id) + "|" + it) }
-                        MapMarker(r.id, if (fl) 400 - r.x else r.x, r.y, minOf(3, n), "$n", r.id == sel.id)
+                        val n = r.tags.count { cur.on(key(r.id, sd) + "|" + it) }
+                        MapMarker(r.id, if (sd == "L") 400 - r.x else r.x, r.y, minOf(3, n), "$n", open == sd to r.id)
                     },
-                    { vm.confSel = it }, "Conformation lateral map",
+                    { open = sd to it }, "${Cfg.sideName(sd)} side conformation map",
                 )
             }
-        },
-        detail = {
-            SectionCard(if (sel.bilateral) "${sel.label} (both sides)" else "${Cfg.sideName(side)} ${sel.label}") {
-                ChipFlow(sel.tags, { cur.on(key(sel.id) + "|" + it) }, { vm.toggleTag(key(sel.id) + "|" + it) })
-            }
+        }
+        Column {
+            if (wide) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { side("L", Modifier.weight(1f)); side("R", Modifier.weight(1f)) }
+            else { side("L", Modifier); side("R", Modifier) }
+            Muted("Neck, withers, back, loin and croup are shared by both sides.", Modifier.padding(top = 4.dp, bottom = 10.dp))
             SectionCard("Conformation notes") {
                 OutlinedTextField(
                     cur.cn, { vm.setConfNotes(it) }, Modifier.fillMaxWidth().height(140.dp),
                     placeholder = { Text("Overall balance, symmetry, hoof shape, muscling or anything else") },
                 )
-                Muted("Conformation is not included in the owner summary.", Modifier.padding(top = 8.dp))
+                Muted("Conformation is not included in the owner summary. Hoof findings are on the Palpation page.", Modifier.padding(top = 8.dp))
             }
-        },
-    )
+        }
+    }
+    open?.let { (sd, id) ->
+        val r = Cfg.CF.first { it.id == id }
+        val k = key(r.id, sd)
+        androidx.compose.ui.window.Dialog(onDismissRequest = { open = null }) {
+            androidx.compose.material3.Surface(
+                shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp,
+                modifier = Modifier.widthIn(max = 560.dp),
+            ) {
+                Column(Modifier.padding(20.dp)) {
+                    Text(if (r.bilateral) "${r.label} (both sides)" else "${Cfg.sideName(sd)} ${r.label.lowercase()}", style = MaterialTheme.typography.titleLarge)
+                    LabeledRow("Findings") { ChipFlow(r.tags, { cur.on("$k|$it") }, { vm.toggleTag("$k|$it") }) }
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Spacer(Modifier.weight(1f))
+                        androidx.compose.material3.Button({ open = null }) { Text("Done") }
+                    }
+                }
+            }
+        }
+    }
 }
 
 // ============================================================== Palpation
