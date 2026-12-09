@@ -229,11 +229,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleTag(key: String) = edit { v ->
         val nv = v.copy(t = v.t + (key to !v.on(key)))
-        // un-picking the last limb on a gait row clears a 1–5 grade that no longer has a limb
+        // un-picking the last limb on a gait row clears the 1–5 grade and the findings that need a limb
         val row = key.substringBefore("|")
-        if (row in gaitKeys && key.substringAfter("|") in Cfg.LIMB_KEYS &&
-            Cfg.LIMB_KEYS.none { nv.on("$row|$it") } && (nv.s[row] ?: 0) > 0
-        ) nv.copy(s = nv.s - row) else nv
+        if (row in gaitKeys && row != "rein" && key.substringAfter("|") in Cfg.LIMB_KEYS && Cfg.LIMB_KEYS.none { nv.on("$row|$it") }) {
+            val t = nv.t.mapValues { (k, on) ->
+                on && !(k.startsWith("$row|") && k.substringAfter("|").let { it !in Cfg.LIMB_KEYS && it !in Cfg.NO_LIMB_OBS })
+            }
+            nv.copy(t = t, s = if ((nv.s[row] ?: 0) > 0) nv.s - row else nv.s)
+        } else nv
     }
 
     fun setTag(key: String, on: Boolean) = edit { v -> v.copy(t = v.t + (key to on)) }
@@ -252,7 +255,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setExtraLimb(key: String, i: Int, limb: String) = editExtra(key, i) {
         val l = if (it.l == limb) "" else limb
-        it.copy(l = l, s = if (l.isEmpty() && (it.s ?: 0) > 0) null else it.s)
+        it.copy(
+            l = l, s = if (l.isEmpty() && (it.s ?: 0) > 0) null else it.s,
+            f = if (l.isEmpty()) it.f.filterKeys { k -> k in Cfg.NO_LIMB_OBS } else it.f,
+        )
     }
     fun setExtraScore(key: String, i: Int, s: Int) = editExtra(key, i) { if (s > 0 && it.l.isEmpty()) it else it.copy(s = s) }
     fun toggleExtraFinding(key: String, i: Int, f: String) = editExtra(key, i) { it.copy(f = it.f + (f to (it.f[f] != true))) }

@@ -98,14 +98,22 @@ fun GaitScreen(vm: AppViewModel) {
                     Toggle(listOf("walk" to "Walk", "trot" to "Trot"), cur.pc[g.key].orEmpty(), { vm.togglePace(g.key, it) })
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            ChipFlow(gaitFindings(cur, g.key), { cur.on("${g.key}|$it") }, { vm.toggleTag("${g.key}|$it") })
+            val needsLimb = g.key != "rein"
             Muted(
-                if (hasLimb) "Limb affected (use + below for more):" else "Pick the limb affected to grade 1–5 (0 = sound):",
+                when {
+                    hasLimb -> "Limb affected (use + below for more):"
+                    needsLimb -> "Pick the limb affected to grade 1–5 and tick findings (0 = sound; plaiting and dishing don’t need a limb):"
+                    else -> "Pick the limb affected to grade 1–5 (0 = sound):"
+                },
                 Modifier.padding(top = 8.dp, bottom = 6.dp),
             )
             val chosen = Cfg.LIMB_KEYS.firstOrNull { cur.on("${g.key}|$it") }
             ChipFlow(Cfg.LIMB_KEYS, { cur.on("${g.key}|$it") }, { vm.toggleTag("${g.key}|$it") }, { chosen == null || chosen == it })
+            Spacer(Modifier.height(8.dp))
+            ChipFlow(
+                gaitFindings(cur, g.key), { cur.on("${g.key}|$it") }, { vm.toggleTag("${g.key}|$it") },
+                { !needsLimb || hasLimb || it in Cfg.NO_LIMB_OBS || cur.on("${g.key}|$it") },
+            )
 
             cur.x[g.key].orEmpty().forEachIndexed { i, e ->
                 Row(Modifier.padding(top = 10.dp).height(IntrinsicSize.Min)) {
@@ -121,7 +129,10 @@ fun GaitScreen(vm: AppViewModel) {
                             TextButton({ vm.removeExtra(g.key, i) }) { Text("Remove", color = gk.accent2) }
                         }
                         Spacer(Modifier.height(6.dp))
-                        ChipFlow(extraFindings(g.key, e.l), { e.f[it] == true }, { vm.toggleExtraFinding(g.key, i, it) })
+                        ChipFlow(
+                            extraFindings(g.key, e.l), { e.f[it] == true }, { vm.toggleExtraFinding(g.key, i, it) },
+                            { g.key == "rein" || e.l.isNotEmpty() || it in Cfg.NO_LIMB_OBS || e.f[it] == true },
+                        )
                     }
                 }
             }

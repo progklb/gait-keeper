@@ -314,7 +314,7 @@ object Reports {
     private val OF = mapOf(
         "head nod" to "a head nod", "hip hike" to "a hip that lifts higher on one side",
         "short stride" to "a shorter stride", "toe drag" to "some toe dragging",
-        "narrow hoof placement" to "hooves placed close together (narrow)",
+        "plaiting" to "plaiting (placing one foot in front of the other)",
         "wide hoof placement" to "hooves placed wider apart than usual",
         "dishing" to "some dishing of the front foot", "hock wobble" to "a wobble at the hock",
     )

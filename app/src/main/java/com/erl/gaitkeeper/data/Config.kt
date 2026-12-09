@@ -12,7 +12,10 @@ object Cfg {
     // ---- finding lists ----
     val TAGS = listOf("heat", "swelling", "spasm", "trigger point", "taut band", "hypertoned", "hypotoned", "cut/wound")
     val TAIL_TAGS = listOf("heat", "swelling", "hypotoned", "cut/wound")
-    val OBS = listOf("head nod", "hip hike", "short stride", "toe drag", "narrow hoof placement", "wide hoof placement")
+    val OBS = listOf("head nod", "hip hike", "short stride", "toe drag", "plaiting", "wide hoof placement")
+
+    /** Gait findings that can be ticked without picking a limb; every other one needs a limb first. */
+    val NO_LIMB_OBS = setOf("plaiting", "dishing")
     val OBSR = listOf("resists", "hollows back", "drags hoof", "uneven steps")
     val DTAGS = listOf("heat", "swelling", "thickening")
     val TCF = listOf("painful on mobilisation", "asymmetry higher", "asymmetry cranial displacement", "asymmetry caudal displacement")

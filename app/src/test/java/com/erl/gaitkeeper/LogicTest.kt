@@ -235,4 +235,12 @@ class LogicTest {
         val back = Json.visitFromJson(Json.visitToJson(v))
         assertEquals(v.pr, back.pr); assertEquals(v.ps, back.ps)
     }
+
+    @Test fun narrowHoofPlacementBecomesPlaiting() {
+        val o = Json.visitToJson(Visit(t = mapOf("walk|narrow hoof placement" to true)))
+        val v = Json.visitFromJson(o)
+        assertTrue(v.on("walk|plaiting"))
+        assertTrue("plaiting" in com.erl.gaitkeeper.logic.gaitFindings(Visit(), "trotS"))
+        assertFalse("narrow hoof placement" in com.erl.gaitkeeper.logic.gaitFindings(Visit(), "lungeL"))
+    }
 }

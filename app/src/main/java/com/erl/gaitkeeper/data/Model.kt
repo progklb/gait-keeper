@@ -87,6 +87,9 @@ fun carryForward(last: Visit?, today: String): Visit =
 // ---------------------------------------------------------------- JSON (prototype-compatible)
 
 object Json {
+    /** Gait findings renamed since older visits were saved ("narrow hoof placement" is now "plaiting"). */
+    private fun renamedTag(k: String) = if (k.endsWith("narrow hoof placement")) k.removeSuffix("narrow hoof placement") + "plaiting" else k
+
     private fun strMap(o: JSONObject?): Map<String, String> =
         o?.keys()?.asSequence()?.associateWith { o.optString(it) }?.filterValues { it.isNotBlank() } ?: emptyMap()
 
@@ -133,7 +136,7 @@ object Json {
             }
         }
         val t = mutableMapOf<String, Boolean>()
-        o.optJSONObject("t")?.let { to -> to.keys().forEach { k -> t[k] = to.optBoolean(k, false) } }
+        o.optJSONObject("t")?.let { to -> to.keys().forEach { k -> t[renamedTag(k)] = to.optBoolean(k, false) } }
         val x = mutableMapOf<String, List<Extra>>()
         o.optJSONObject("x")?.let { xo ->
             xo.keys().forEach { k ->
@@ -141,7 +144,7 @@ object Json {
                 x[k] = (0 until arr.length()).mapNotNull { i ->
                     val e = arr.optJSONObject(i) ?: return@mapNotNull null
                     val f = mutableMapOf<String, Boolean>()
-                    e.optJSONObject("f")?.let { fo -> fo.keys().forEach { n -> f[n] = fo.optBoolean(n, false) } }
+                    e.optJSONObject("f")?.let { fo -> fo.keys().forEach { n -> f[renamedTag(n)] = fo.optBoolean(n, false) } }
                     Extra(
                         l = e.optString("l", ""),
                         s = if (e.isNull("s") || !e.has("s")) null else e.optInt("s"),
