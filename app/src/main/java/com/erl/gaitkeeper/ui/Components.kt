@@ -176,13 +176,30 @@ fun ScoreLegend(names: List<String> = Cfg.SCALE_NAMES, showChanged: Boolean = fa
                 Text("$i $n", fontSize = 12.sp, color = gk.muted)
             }
         }
-        if (showChanged) Row(verticalAlignment = Alignment.CenterVertically) {
-            Dot(gk.accent2, 8)
-            Spacer(Modifier.width(4.dp))
-            Text("changed since last visit", fontSize = 12.sp, color = gk.muted)
-        }
+        if (showChanged) TrendKey()
     }
 }
 
 @Composable
 fun Dot(color: Color, size: Int = 10) = Box(Modifier.size(size.dp).clip(CircleShape).background(color))
+
+/** Key for the better / worse badges on the maps. */
+@Composable
+fun TrendKey() {
+    val gk = LocalGk.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TrendBadge(com.erl.gaitkeeper.Trend.BETTER)
+        Text(" better than last visit   ", fontSize = 12.sp, color = gk.muted)
+        TrendBadge(com.erl.gaitkeeper.Trend.WORSE)
+        Text(" worse   ", fontSize = 12.sp, color = gk.muted)
+        TrendBadge(com.erl.gaitkeeper.Trend.MIXED)
+        Text(" mixed", fontSize = 12.sp, color = gk.muted)
+    }
+}
+
+@Composable
+fun TrendBadge(t: com.erl.gaitkeeper.Trend, size: Int = 14) {
+    Box(Modifier.size(size.dp).clip(CircleShape).background(trendColor(t, LocalGk.current.accent2)), contentAlignment = Alignment.Center) {
+        Text(trendGlyph(t), fontSize = (size * 0.7).sp, color = Color.White, fontWeight = FontWeight.Bold, lineHeight = (size * 0.7).sp)
+    }
+}

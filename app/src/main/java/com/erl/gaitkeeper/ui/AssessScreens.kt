@@ -138,7 +138,7 @@ private fun GaitRowCard(vm: AppViewModel, g: Cfg.GaitRow, isFolded: Boolean, set
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(g.label, style = MaterialTheme.typography.titleMedium)
-                    if (was != null) WasNote(was, Modifier.padding(start = 10.dp))
+                    if (was != null) WasNote(was, cur.s[g.key] ?: 0, Modifier.padding(start = 10.dp))
                 }
                 Text(
                     summary, style = MaterialTheme.typography.bodySmall,
@@ -297,12 +297,14 @@ private fun lateralMarkers(vm: AppViewModel, gk: GkColors, side: String, open: S
     val muscles = Cfg.REG.map { r ->
         val k = "p_${r.key}_$side"
         val v = vm.cur.s[k] ?: 0
-        MapMarker(r.key, if (fl) 400 - r.x else r.x, r.y, v, "$v", r.key == open, vm.changed(k) || vm.changed(toneKey(k)), toneColor(gk, vm.cur.s[toneKey(k)]))
+        MapMarker(r.key, if (fl) 400 - r.x else r.x, r.y, v, "$v", r.key == open, vm.trend(k, toneKey(k)), toneColor(gk, vm.cur.s[toneKey(k)]))
     }
     // hoof markers: number = hoof findings ticked, plain fill (no tone)
     val hooves = Cfg.HOOVES.map { h ->
         val n = Cfg.HOOF_FT.count { vm.cur.on("cf_${h.id}$side|$it") }
-        MapMarker("hoof_${h.id}", if (fl) 400 - h.x else h.x, h.y, 0, "$n", "hoof_${h.id}" == open, fill = if (n > 0) HOOF_SET else gk.score[0])
+        val was = Cfg.HOOF_FT.count { vm.prev.on("cf_${h.id}$side|$it") }
+        val tr = if (vm.saved.isEmpty()) com.erl.gaitkeeper.Trend.NONE else com.erl.gaitkeeper.Trend.of(listOf(n - was))
+        MapMarker("hoof_${h.id}", if (fl) 400 - h.x else h.x, h.y, 0, "$n", "hoof_${h.id}" == open, tr, fill = if (n > 0) HOOF_SET else gk.score[0])
     }
     return muscles + hooves
 }
@@ -418,11 +420,7 @@ private fun ToneLegend(showChanged: Boolean) {
                     Text(n, fontSize = 12.sp, color = gk.muted)
                 }
             }
-            if (showChanged) Row(verticalAlignment = Alignment.CenterVertically) {
-                Dot(gk.accent2, 8)
-                Spacer(Modifier.width(4.dp))
-                Text("changed since last visit", fontSize = 12.sp, color = gk.muted)
-            }
+            if (showChanged) TrendKey()
         }
         Text("Number = tenderness (0–3).", fontSize = 12.sp, color = gk.muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
     }
@@ -575,7 +573,7 @@ private fun romMarkers(vm: AppViewModel, sd: String, open: String?) = Cfg.RJ.map
     // neck: 1 = reaches shoulder (most restricted) .. 3 = flank (best)
     val level = if (neck) (if (v != 0) 4 - v else 0) else v
     val label = if (neck) (if (v != 0) "SGF"[(v - 1).coerceIn(0, 2)].toString() else "–") else "$v"
-    MapMarker(r.key, if (sd == "L") 400 - r.x else r.x, r.y, level, label, k == open, vm.changed(k))
+    MapMarker(r.key, if (sd == "L") 400 - r.x else r.x, r.y, level, label, k == open, vm.trend(k))
 }
 
 @Composable
@@ -588,7 +586,7 @@ private fun DorsalCard(vm: AppViewModel, open: String?, onOpen: (String) -> Unit
         r.sides.forEach { sd ->
             val k = "p_e_${r.id}_$sd"
             val cx = 150f + r.offset * xs.getValue(sd)
-            markers += MapMarker(k, cx, r.y, vm.cur.s[k] ?: 0, "${vm.cur.s[k] ?: 0}", k == open, vm.changed(k))
+            markers += MapMarker(k, cx, r.y, vm.cur.s[k] ?: 0, "${vm.cur.s[k] ?: 0}", k == open, vm.trend(k))
             if (r.bilateral) labels += MapLabel(cx, r.y - 15, sd, 8f, center = true, muted = true)
         }
     }
@@ -732,12 +730,14 @@ private fun DoseField(label: String, value: String, picks: List<String>, onChang
     }
 }
 
-/** Copper "● was N" marker for a score that differs from the last visit. */
+/** "↑ better, was N" (green) or "↓ worse, was N" (red) for a gait grade that changed since the last visit. */
 @Composable
-fun WasNote(was: Int, modifier: Modifier = Modifier) {
+fun WasNote(was: Int, now: Int, modifier: Modifier = Modifier) {
+    val t = com.erl.gaitkeeper.Trend.of(listOf(now - was))
+    val col = trendColor(t, LocalGk.current.accent2)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Dot(LocalGk.current.accent2, 8)
-        Text(" was $was last visit", style = MaterialTheme.typography.labelSmall, color = LocalGk.current.accent2)
+        TrendBadge(t)
+        Text(" ${if (t == com.erl.gaitkeeper.Trend.BETTER) "better" else "worse"}, was $was last visit", style = MaterialTheme.typography.labelSmall, color = col)
     }
 }
 

@@ -100,6 +100,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** True when [key]'s score today differs from the last saved visit (never on a first visit). */
     fun changed(key: String): Boolean = saved.isNotEmpty() && (cur.s[key] ?: 0) != (prev.s[key] ?: 0)
 
+    /** Better or worse than the last saved visit, across one or more scores (e.g. tenderness and tone). */
+    fun trend(vararg keys: String): Trend = if (saved.isEmpty()) Trend.NONE
+        else Trend.of(keys.map { badness(it, cur.s[it] ?: 0) - badness(it, prev.s[it] ?: 0) })
+
     val ctx get() = VisitContext(patient, saved, prev, cur)
     val allVisits get() = saved + cur
 
@@ -349,4 +353,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return "Imported $n patient${if (n == 1) "" else "s"}" +
             if (incoming.size > n) " (${incoming.size - n} already up to date)." else "."
     }
+}
+
+/** Direction of change since the last visit. MIXED = one score better, another worse. */
+enum class Trend {
+    NONE, BETTER, WORSE, MIXED;
+    companion object {
+        fun of(deltas: List<Int>): Trend {
+            val up = deltas.any { it > 0 }; val down = deltas.any { it < 0 }
+            return when { up && down -> MIXED; up -> WORSE; down -> BETTER; else -> NONE }
+        }
+    }
+}
+
+/** How "bad" a score is, so a lower number is always better: neck reach is reversed, tone counts either way from normal. */
+fun badness(key: String, v: Int): Int = when {
+    key.startsWith("cerv") -> if (v == 0) 0 else 3 - v
+    key.startsWith("tn_") -> kotlin.math.abs(v)
+    else -> v
 }

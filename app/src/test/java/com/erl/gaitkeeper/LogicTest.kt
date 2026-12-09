@@ -13,6 +13,8 @@ import com.erl.gaitkeeper.logic.Trends
 import com.erl.gaitkeeper.logic.VisitContext
 import com.erl.gaitkeeper.logic.gaitFindings
 import com.erl.gaitkeeper.logic.pattern
+import com.erl.gaitkeeper.Trend
+import com.erl.gaitkeeper.badness
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -304,5 +306,13 @@ class LogicTest {
         assertTrue(c, c.contains("Left fore SDFT pain on palpation 2/3 [L: proximal, heat]"))
         assertTrue(c, c.contains("Right hind extensor tendon pain on palpation 1/3"))
         assertTrue(Reports.ownerSummary(ctx).contains("right hind extensor tendon"))
+    }
+
+    @Test fun trendDirection() {
+        assertEquals(Trend.BETTER, Trend.of(listOf(badness("p_x_L", 1) - badness("p_x_L", 2))))
+        assertEquals(Trend.WORSE, Trend.of(listOf(badness("tn_p_x_L", -1) - badness("tn_p_x_L", 0))))
+        assertEquals(Trend.BETTER, Trend.of(listOf(badness("cervL", 3) - badness("cervL", 1))))  // flank beats shoulder
+        assertEquals(Trend.MIXED, Trend.of(listOf(-1, 1)))
+        assertEquals(Trend.NONE, Trend.of(listOf(0, 0)))
     }
 }

@@ -57,7 +57,7 @@ import kotlin.math.roundToInt
 /** [changed] = score differs from the last visit; drawn with a small copper dot. */
 data class MapMarker(
     val id: String, val x: Float, val y: Float, val level: Int, val label: String, val selected: Boolean,
-    val changed: Boolean = false, val fill: Color? = null,  // fill overrides the score colour (used for tone)
+    val trend: com.erl.gaitkeeper.Trend = com.erl.gaitkeeper.Trend.NONE, val fill: Color? = null,  // fill overrides the score colour (used for tone)
 )
 
 data class MapLabel(
@@ -201,11 +201,31 @@ private fun BodyMapCanvas(
             )
             val layout = measurer.measure(m.label, TextStyle(fontSize = with(density) { (r * 0.95f).toSp() }, fontWeight = FontWeight.Bold, color = textColor))
             drawText(layout, topLeft = Offset(c.x - layout.size.width / 2f, c.y - layout.size.height / 2f))
-            if (m.changed) {
-                val d = Offset(c.x + r * 0.78f, c.y - r * 0.78f)
-                drawCircle(Color.White, radius = r * 0.44f, center = d)
-                drawCircle(gk.accent2, radius = r * 0.33f, center = d)
+            if (m.trend != com.erl.gaitkeeper.Trend.NONE) {
+                // better = green up arrow, worse = red down arrow, mixed = copper dot
+                val d = Offset(c.x + r * 0.85f, c.y - r * 0.85f)
+                val col = trendColor(m.trend, gk.accent2)
+                drawCircle(Color.White, radius = r * 0.62f, center = d)
+                drawCircle(col, radius = r * 0.5f, center = d)
+                val glyph = trendGlyph(m.trend)
+                if (glyph.isNotEmpty()) {
+                    val tl = measurer.measure(glyph, TextStyle(fontSize = with(density) { (r * 0.8f).toSp() }, fontWeight = FontWeight.Bold, color = Color.White))
+                    drawText(tl, topLeft = Offset(d.x - tl.size.width / 2f, d.y - tl.size.height / 2f))
+                }
             }
         }
     }
+}
+
+val TREND_BETTER = Color(0xFF2F8F55)
+val TREND_WORSE = Color(0xFFC23B30)
+fun trendColor(t: com.erl.gaitkeeper.Trend, mixed: Color) = when (t) {
+    com.erl.gaitkeeper.Trend.BETTER -> TREND_BETTER
+    com.erl.gaitkeeper.Trend.WORSE -> TREND_WORSE
+    else -> mixed
+}
+fun trendGlyph(t: com.erl.gaitkeeper.Trend) = when (t) {
+    com.erl.gaitkeeper.Trend.BETTER -> "↑"
+    com.erl.gaitkeeper.Trend.WORSE -> "↓"
+    else -> ""
 }
