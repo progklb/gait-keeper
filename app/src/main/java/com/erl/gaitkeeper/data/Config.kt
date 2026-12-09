@@ -54,7 +54,7 @@ object Cfg {
         Region("hamstringD", "Distal hamstrings", 123f, 114f),
         // underside muscles (were on the ventral map); h_add keeps its old key so earlier scores carry over
         Region("h_pecD", "Descending pectorals", 292f, 96f), Region("h_pecA", "Ascending pectorals", 236f, 126f),
-        Region("h_abd", "Abdominals", 185f, 101f), Region("h_add", "Adductors", 108f, 98f),
+        Region("h_abd", "Abdominals", 185f, 101f), Region("h_add", "Adductors", 98f, 98f),
     )
 
     /** Score keys from the old ventral map that no longer have a place on any map. */
