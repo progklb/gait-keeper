@@ -243,4 +243,19 @@ class LogicTest {
         assertTrue("plaiting" in com.erl.gaitkeeper.logic.gaitFindings(Visit(), "trotS"))
         assertFalse("narrow hoof placement" in com.erl.gaitkeeper.logic.gaitFindings(Visit(), "lungeL"))
     }
+
+    @Test fun gaitFindingsAlwaysReported() {
+        val v = Visit(d = "x", s = mapOf("trotS" to 2, "walk" to 0), t = mapOf(
+            "trotS|LF" to true, "trotS|head nod" to true, "walk|plaiting" to true, "lungeL|plaiting" to true,
+        ))
+        val ctx = VisitContext(horse, emptyList(), Visit(), v)
+        val clin = Reports.clinical(ctx)
+        assertTrue(clin, clin.contains("- Trot in hand (straight): 2/5 LF; findings: head nod"))
+        assertTrue(clin, clin.contains("- Walk in hand: 0/5; findings: plaiting."))
+        assertTrue(clin, clin.contains("- Circle – left rein: not graded; findings: plaiting."))
+        val own = Reports.ownerSummary(ctx)
+        assertTrue(own, own.contains("• Walk: I noticed plaiting (placing one foot in front of the other)."))
+        assertTrue(own, own.contains("• Circle on the left rein: I noticed plaiting"))
+        assertTrue(own, own.contains("stiffness in the left front leg, with a head nod"))
+    }
 }

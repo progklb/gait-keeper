@@ -201,15 +201,16 @@ object Reports {
         out += "GAIT"
         val sound = mutableListOf<String>()
         for (g in Cfg.GR) {
-            val sv = c[g.key] ?: continue
             val limbs = Cfg.LIMB_KEYS.filter { cur.on("${g.key}|$it") }
             val obs = ((g.obs ?: Cfg.OBS) + listOf("dishing", "hock wobble")).filter { cur.on("${g.key}|$it") }
-            val extras = cur.x[g.key].orEmpty().filter { it.l.isNotEmpty() && it.s != null }.map { e ->
+            val extras = cur.x[g.key].orEmpty().filter { e -> e.l.isNotEmpty() && (e.s != null || e.f.any { it.value }) }.map { e ->
                 val f = e.f.filterValues { it }.keys
-                "${e.l} ${e.s}/5" + if (f.isNotEmpty()) " (${f.joinToString(", ")})" else ""
+                "${e.l}${if (e.s != null) " ${e.s}/5" else ""}" + if (f.isNotEmpty()) " (${f.joinToString(", ")})" else ""
             }
+            // findings are reported even when the row wasn't graded
+            val sv = c[g.key] ?: if (obs.isEmpty() && extras.isEmpty()) continue else null
             val pv = p[g.key]
-            val change = if (!first && pv != null) {
+            val change = if (!first && pv != null && sv != null) {
                 if (sv < pv) " (improved from $pv/5)" else if (sv > pv) " (worse from $pv/5)" else " (unchanged)"
             } else ""
             if (sv == 0 && limbs.isEmpty() && obs.isEmpty() && extras.isEmpty()) {
@@ -217,11 +218,11 @@ object Reports {
                 continue
             }
             val pace = cur.pc[g.key].orEmpty()
-            val sb = StringBuilder("- ${g.label}${if (pace.isNotEmpty()) " ($pace)" else ""}: $sv/5")
+            val sb = StringBuilder("- ${g.label}${if (pace.isNotEmpty()) " ($pace)" else ""}: ${if (sv != null) "$sv/5" else "not graded"}")
             if (limbs.isNotEmpty()) sb.append(" ${limbs.joinToString("/")}")
             sb.append(change)
+            if (obs.isNotEmpty()) sb.append("; findings: ${obs.joinToString(", ")}")
             if (extras.isNotEmpty()) sb.append("; also ${extras.joinToString(", ")}")
-            if (obs.isNotEmpty()) sb.append("; ${obs.joinToString(", ")}")
             pattern(cur, g.key)?.let { sb.append(" (${it.cls} ${it.term})") }
             out += "$sb."
         }
@@ -317,6 +318,8 @@ object Reports {
         "plaiting" to "plaiting (placing one foot in front of the other)",
         "wide hoof placement" to "hooves placed wider apart than usual",
         "dishing" to "some dishing of the front foot", "hock wobble" to "a wobble at the hock",
+        "resists" to "some resistance", "hollows back" to "hollowing of the back",
+        "drags hoof" to "some hoof dragging", "uneven steps" to "uneven steps",
     )
     private val CD = mapOf(
         "walk" to "at walk", "trotS" to "at trot", "lungeL" to "on the left circle",
@@ -417,7 +420,7 @@ object Reports {
         val gait = mutableListOf<String>()
         val sound = mutableListOf<String>()
         for (g in Cfg.GR) {
-            val main = c[g.key] ?: continue
+            val main = c[g.key] ?: 0
             val byTerm = linkedMapOf<String, MutableList<String>>()
             val mainLimbs = Cfg.LIMB_KEYS.filter { cur.on("${g.key}|$it") }
             if (main > 0) {
@@ -429,7 +432,15 @@ object Reports {
                 if (e.l !in l) l += e.l
             }
             val label = GAIT_NAME[g.key] ?: g.label
+            val seen = mutableListOf<String>()
+            (((g.obs ?: Cfg.OBS) + listOf("dishing", "hock wobble")).filter { cur.on("${g.key}|$it") } +
+                cur.x[g.key].orEmpty().flatMap { e -> e.f.filterValues { it }.keys }).forEach { o -> val m = OF[o] ?: o; if (m !in seen) seen += m }
+            if (byTerm.isEmpty() && seen.isNotEmpty()) {
+                gait += "• $label: I noticed ${oxford(seen)}."
+                continue
+            }
             if (byTerm.isEmpty()) {
+                if (c[g.key] == null) continue
                 // grade 0 is sound: only worth telling the owner when it was graded higher last visit
                 val before = maxOf(p[g.key] ?: 0, ctx.prev.x[g.key].orEmpty().maxOfOrNull { it.s ?: 0 } ?: 0)
                 if (!first && before > 0) sound += label.lowercase()
@@ -437,9 +448,6 @@ object Reports {
             }
             val pace = cur.pc[g.key].orEmpty().let { if (it.isNotEmpty()) " (at $it)" else "" }
             val what = byTerm.entries.joinToString("; ") { (t, l) -> if (l.isEmpty()) "$t, no single leg picked out" else "$t in the ${legs(l)}" }
-            val seen = mutableListOf<String>()
-            ((Cfg.OBS + listOf("dishing", "hock wobble")).filter { cur.on("${g.key}|$it") } +
-                cur.x[g.key].orEmpty().flatMap { e -> e.f.filterValues { it }.keys }).forEach { o -> val m = OF[o] ?: o; if (m !in seen) seen += m }
             gait += "• $label$pace: $what" + (if (seen.isNotEmpty()) ", with ${oxford(seen)}" else "") + "."
         }
         if (sound.isNotEmpty()) gait += "• Now sound: ${oxford(sound)} (improved since last time)."
