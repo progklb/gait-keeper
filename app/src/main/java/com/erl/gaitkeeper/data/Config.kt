@@ -23,7 +23,9 @@ object Cfg {
     val SIF = listOf("clunk", "pain on compression testing", "heat", "swelling")
     val TTAGS = listOf("heat", "swelling", "thickening", "pain on stretch", "cut/wound")
     val ENDF = listOf("soft", "firm", "painful", "crepitus")
-    val FT = listOf("upright pastern", "long sloping pastern", "short pastern", "toe-in", "toe-out", "under-run heels", "long toe", "sheared heel", "wall flare", "boxy")
+    val FT = listOf("upright pastern", "long sloping pastern", "short pastern")
+    /** Hoof conformation findings: ticked from the hoof markers on the palpation maps (stored as cf_fetF/cf_fetH keys). */
+    val HOOF_FT = listOf("toe-in", "toe-out", "under-run heels", "long toe", "sheared heel", "wall flare", "boxy")
     val MODS = listOf("PEMF", "Tape", "Manual Therapy", "Cupping", "Shockwave", "Laser", "TENS", "Equissage")
     val CERV = listOf("", "to shoulder", "to girth", "to flank")
     val LIMB_KEYS = listOf("LF", "RF", "LH", "RH")
@@ -43,7 +45,7 @@ object Cfg {
     // ---- lateral palpation ----
     data class Region(val key: String, val label: String, val x: Float, val y: Float)
     val REG = listOf(
-        Region("tmj", "TMJ", 372f, 36f), Region("mandible", "Masseter", 361f, 60f),
+        Region("mandible", "Masseter", 361f, 60f),
         Region("uneck", "Upper neck", 346f, 24f), Region("mneck", "Mid neck", 322f, 34f),
         Region("lneck", "Lower neck", 301f, 49f), Region("newreg", "Distal Sling", 281f, 77f),
         Region("shoulder", "Triceps", 248f, 92f), Region("lats", "Latissimus", 229f, 63f),
@@ -57,8 +59,13 @@ object Cfg {
         Region("h_abd", "Abdominals", 185f, 81f), Region("h_add", "Adductors", 98f, 113f),
     )
 
-    /** Score keys from the old ventral map that no longer have a place on any map. */
-    val RETIRED_VENTRAL = listOf("pec", "rec", "obl", "ilp").flatMap { id -> listOf("L", "R").map { "p_h_${id}_$it" } }
+    /** Palpation score keys that no longer have a place on any map (old ventral map, TMJ now on ROM). */
+    val RETIRED_VENTRAL = listOf("pec", "rec", "obl", "ilp").flatMap { id -> listOf("L", "R").map { "p_h_${id}_$it" } } +
+        listOf("p_tmj_L", "p_tmj_R")
+
+    /** Hoof markers on the palpation maps; id matches the conformation point that stores the findings. */
+    data class Hoof(val id: String, val label: String, val x: Float, val y: Float)
+    val HOOVES = listOf(Hoof("fetF", "Fore hoof", 352f, 209f), Hoof("fetH", "Hind hoof", 44f, 209f))
 
     // ---- dorsal (EPAX) and ventral (HYP) maps ----
     data class Spinal(
@@ -101,7 +108,7 @@ object Cfg {
     // ---- ROM ----
     data class Joint(val key: String, val label: String, val x: Float, val y: Float)
     val RJ = listOf(
-        Joint("cerv", "Neck - lateral flexion", 320f, 44f), Joint("jaw", "Jaw mobility", 368f, 66f),
+        Joint("cerv", "Neck - lateral flexion", 320f, 44f), Joint("tmj", "TMJ", 372f, 36f), Joint("jaw", "Jaw mobility", 368f, 66f),
         Joint("latflex", "Lateral Tx-Lx Flexion", 180f, 46f), Joint("shoulder", "Shoulder", 260f, 92f),
         Joint("carpus", "Carpus", 234f, 171f), Joint("fetF", "Fetlock - fore", 211f, 201f),
         Joint("hip", "Hip", 119f, 78f), Joint("stifle", "Stifle", 144f, 115f),
@@ -112,7 +119,7 @@ object Cfg {
         ReportJoint("fetF", "Fetlock – fore"), ReportJoint("fetH", "Fetlock – hind"),
         ReportJoint("carpus", "Carpus"), ReportJoint("shoulder", "Shoulder"), ReportJoint("hip", "Hip"),
         ReportJoint("stifle", "Stifle"), ReportJoint("hock", "Hock"),
-        ReportJoint("latflex", "Lateral Tx-Lx flexion"), ReportJoint("jaw", "Jaw mobility"),
+        ReportJoint("latflex", "Lateral Tx-Lx flexion"), ReportJoint("jaw", "Jaw mobility"), ReportJoint("tmj", "TMJ"),
     )
 
     // ---- conformation ----
@@ -128,10 +135,10 @@ object Cfg {
         ConfPoint("croup", "Croup / hindquarter", 120f, 44f, listOf("steep croup", "flat croup", "sloping croup", "narrow hindquarters", "hindquarter asymmetry")),
         ConfPoint("sh", "Shoulder", 262f, 92f, listOf("upright shoulder", "sloping shoulder", "short shoulder")),
         ConfPoint("carp", "Carpus", 234f, 171f, listOf("offset (bench) knee", "calf knee (back at the knee)", "over at the knee", "carpal valgus", "carpal varus")),
-        ConfPoint("fetF", "Fore fetlock / pastern / hoof", 211f, 201f, FT),
+        ConfPoint("fetF", "Fore fetlock / pastern", 211f, 201f, FT),
         ConfPoint("stif", "Stifle", 144f, 115f, listOf("straight hind limb", "upright stifle")),
         ConfPoint("hock", "Hock", 136f, 161f, listOf("sickle hock", "straight hock", "cow hock", "post-legged", "small hock", "bowed hock")),
-        ConfPoint("fetH", "Hind fetlock / pastern / hoof", 172f, 202f, FT),
+        ConfPoint("fetH", "Hind fetlock / pastern", 172f, 202f, FT),
     )
 
     fun sideName(s: String) = if (s == "L") "Left" else "Right"

@@ -286,4 +286,14 @@ class LogicTest {
         assertFalse("p_h_rec_L" in next.s); assertFalse("tn_p_h_rec_L" in next.s); assertTrue(next.t.isEmpty())
         assertEquals(1, next.s["p_h_add_L"])
     }
+
+    @Test fun tmjOnRomAndHoofFindingsInConformation() {
+        val v = Visit(d = "x", s = mapOf("tmjL" to 2), t = mapOf("cf_fetFL|long toe" to true, "cf_fetHR|boxy" to true))
+        val c = Reports.clinical(VisitContext(horse, emptyList(), Visit(), v))
+        assertTrue(c, c.contains("Left TMJ reduced range 2/3"))
+        assertTrue(c, c.contains("Left fore hoof: long toe"))
+        assertTrue(c, c.contains("Right hind hoof: boxy"))
+        val next = carryForward(Visit(d = "1", s = mapOf("p_tmj_L" to 2)), "2")!!
+        assertFalse("p_tmj_L" in next.s)
+    }
 }

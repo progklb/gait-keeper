@@ -305,6 +305,10 @@ object Reports {
                 if (t.isNotEmpty()) conf += "${if (r.bilateral) r.label else Cfg.sideName(sd) + " " + r.label.lowercase()}: ${t.joinToString(", ")}"
             }
         }
+        for (h in Cfg.HOOVES) for (sd in listOf("L", "R")) {
+            val t = Cfg.HOOF_FT.filter { cur.on("cf_${h.id}$sd|$it") }
+            if (t.isNotEmpty()) conf += "${Cfg.sideName(sd)} ${h.label.lowercase()}: ${t.joinToString(", ")}"
+        }
         if (conf.isNotEmpty() || cur.cn.isNotBlank()) {
             out += ""; out += "CONFORMATION"
             if (conf.isNotEmpty()) out += "- ${conf.joinToString("; ")}."
@@ -392,7 +396,7 @@ object Reports {
     )
     private val JOINT_NAME = mapOf(
         "fetF" to "front fetlock", "fetH" to "hind fetlock", "carpus" to "knee", "shoulder" to "shoulder joint",
-        "hip" to "hip", "stifle" to "stifle", "hock" to "hock", "latflex" to "back (bending sideways)", "jaw" to "jaw",
+        "hip" to "hip", "stifle" to "stifle", "hock" to "hock", "latflex" to "back (bending sideways)", "jaw" to "jaw", "tmj" to "jaw joint",
     )
 
     /** Every palpation key with its owner area and side (L, R or C). */

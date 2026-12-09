@@ -303,11 +303,19 @@ fun PalpationScreen(vm: AppViewModel) {
 }
 
 
-private fun lateralMarkers(vm: AppViewModel, gk: GkColors, side: String, open: String?) = Cfg.REG.map { r ->
-    val k = "p_${r.key}_$side"
-    val v = vm.cur.s[k] ?: 0
+private fun lateralMarkers(vm: AppViewModel, gk: GkColors, side: String, open: String?): List<MapMarker> {
     val fl = side == "L"
-    MapMarker(r.key, if (fl) 400 - r.x else r.x, r.y, v, "$v", r.key == open, vm.changed(k) || vm.changed(toneKey(k)), toneColor(gk, vm.cur.s[toneKey(k)]))
+    val muscles = Cfg.REG.map { r ->
+        val k = "p_${r.key}_$side"
+        val v = vm.cur.s[k] ?: 0
+        MapMarker(r.key, if (fl) 400 - r.x else r.x, r.y, v, "$v", r.key == open, vm.changed(k) || vm.changed(toneKey(k)), toneColor(gk, vm.cur.s[toneKey(k)]))
+    }
+    // hoof markers: number = hoof findings ticked, plain fill (no tone)
+    val hooves = Cfg.HOOVES.map { h ->
+        val n = Cfg.HOOF_FT.count { vm.cur.on("cf_${h.id}$side|$it") }
+        MapMarker("hoof_${h.id}", if (fl) 400 - h.x else h.x, h.y, 0, "$n", "hoof_${h.id}" == open, fill = if (n > 0) HOOF_SET else gk.score[0])
+    }
+    return muscles + hooves
 }
 
 private fun lateralTags(key: String) = if (key == "tail") Cfg.TAIL_TAGS else Cfg.TAGS
@@ -336,14 +344,47 @@ private fun BothSidesPalpation(vm: AppViewModel) {
             else { left(Modifier); right(Modifier) }
             ToneLegend(showChanged = vm.saved.isNotEmpty())
             Spacer(Modifier.height(10.dp))
-            RecordedCard(vm, listOf("L", "R").flatMap { sd -> Cfg.REG.map { r -> "p_${r.key}_$sd" to "${Cfg.sideName(sd)} ${r.label}" } }) { k ->
-                open = k.takeLast(1) to k.removePrefix("p_").dropLast(2)
+            Muted("Hoof markers: number = hoof findings ticked.", Modifier.padding(top = 2.dp))
+            Spacer(Modifier.height(10.dp))
+            RecordedCard(vm, listOf("L", "R").flatMap { sd ->
+                Cfg.REG.map { r -> "p_${r.key}_$sd" to "${Cfg.sideName(sd)} ${r.label}" } +
+                    Cfg.HOOVES.map { h -> "cf_${h.id}$sd" to "${Cfg.sideName(sd)} ${h.label.lowercase()}" }
+            }) { k ->
+                open = if (k.startsWith("cf_")) k.takeLast(1) to "hoof_" + k.removePrefix("cf_").dropLast(1)
+                else k.takeLast(1) to k.removePrefix("p_").dropLast(2)
             }
         }
     }
     open?.let { (sd, key) ->
-        val r = Cfg.REG.first { it.key == key }
-        MuscleDialog(vm, "${Cfg.sideName(sd)} ${r.label}", "p_${r.key}_$sd", lateralTags(r.key)) { open = null }
+        if (key.startsWith("hoof_")) {
+            val h = Cfg.HOOVES.first { "hoof_${it.id}" == key }
+            HoofDialog(vm, "${Cfg.sideName(sd)} ${h.label.lowercase()}", "cf_${h.id}$sd") { open = null }
+        } else {
+            val r = Cfg.REG.first { it.key == key }
+            MuscleDialog(vm, "${Cfg.sideName(sd)} ${r.label}", "p_${r.key}_$sd", lateralTags(r.key)) { open = null }
+        }
+    }
+}
+
+/** Popup for a hoof: conformation findings only (these used to live on the Conformation tab). */
+@Composable
+private fun HoofDialog(vm: AppViewModel, title: String, k: String, onDismiss: () -> Unit) {
+    val cur = vm.cur
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        androidx.compose.material3.Surface(
+            shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp,
+            modifier = Modifier.widthIn(max = 560.dp),
+        ) {
+            Column(Modifier.padding(20.dp)) {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                LabeledRow("Hoof conformation") { ChipFlow(Cfg.HOOF_FT, { cur.on("$k|$it") }, { vm.toggleTag("$k|$it") }) }
+                Muted("These appear under Conformation in the physio report.")
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Spacer(Modifier.weight(1f))
+                    androidx.compose.material3.Button(onDismiss) { Text("Done") }
+                }
+            }
+        }
     }
 }
 
@@ -359,6 +400,7 @@ private fun toneColor(gk: GkColors, t: Int?): androidx.compose.ui.graphics.Color
     }
 }
 
+private val HOOF_SET = androidx.compose.ui.graphics.Color(0xFF9ED6D0)
 private val TONE_LOW = androidx.compose.ui.graphics.Color(0xFFB8B0E0)
 
 /** Key for the muscle maps: colour = tone, number = tenderness. */
@@ -545,7 +587,7 @@ fun RomScreen(vm: AppViewModel) {
     val cur = vm.cur
     val rs = vm.romSide
     val fl = rs == "L"
-    val sel = Cfg.RJ.firstOrNull { it.key == vm.romSel } ?: Cfg.RJ[1]
+    val sel = Cfg.RJ.firstOrNull { it.key == vm.romSel } ?: Cfg.RJ.first { it.key == "jaw" }
     val k = sel.key + rs
     MapDetail(
         map = {
