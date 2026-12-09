@@ -104,11 +104,12 @@ object Cfg {
         Structure("DDFT", "Deep digital flexor tendon (DDFT)", 158f, 587f),
         Structure("SDFT", "Superficial digital flexor tendon (SDFT)", 243f, 200f),
         Structure("SL", "Suspensory ligament (SL)", 228f, 409f),
-        Structure("SLB", "Suspensory ligament branches", 238f, 462f, "suspensory branches"),
         Structure("EXT", "Extensor tendon (common / long digital)", 170f, 290f, "extensor tendon"),
     )
     /** Where along a tendon the finding is: stored as tags on the structure's key. */
     val TLOC = listOf("proximal", "middle", "distal")
+    /** Where options for one structure: the suspensory also has its branches. */
+    fun tloc(key: String) = if (key == "SL") TLOC + "branches" else TLOC
 
     // ---- ROM ----
     data class Joint(val key: String, val label: String, val x: Float, val y: Float)

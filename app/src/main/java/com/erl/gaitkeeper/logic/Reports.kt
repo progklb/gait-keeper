@@ -193,7 +193,7 @@ object Reports {
         }
         fun tendonF() = listOf("F" to "fore", "H" to "hind").flatMap { (end, word) ->
             Cfg.TS.mapNotNull { s ->
-                pairFinding("$word ${s.short}", "pain on palpation", "p_t_L${end}_${s.key}", "p_t_R${end}_${s.key}", Cfg.TLOC + Cfg.TTAGS)
+                pairFinding("$word ${s.short}", "pain on palpation", "p_t_L${end}_${s.key}", "p_t_R${end}_${s.key}", Cfg.tloc(s.key) + Cfg.TTAGS)
                     ?.let { it to maxOf(c["p_t_L${end}_${s.key}"] ?: 0, c["p_t_R${end}_${s.key}"] ?: 0) }
             }
         }
