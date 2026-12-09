@@ -135,7 +135,7 @@ class LogicTest {
     @Test fun ownerPalpationUsesPlainAreas() {
         val v = Visit(d = "x", s = mapOf(
             "p_newreg_L" to 1, "p_shoulder_L" to 2, "p_thor3_R" to 1, "p_lumbar_R" to 3, "p_lumbar_L" to 1,
-            "p_thoracic_L" to 2, "p_thoracic_R" to 2, "p_h_pec_L" to 1, "p_h_add_R" to 2, "hockL" to 1,
+            "p_thoracic_L" to 2, "p_thoracic_R" to 2, "p_h_pecA_L" to 1, "p_h_add_R" to 2, "hockL" to 1,
         ))
         val owner = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
         assertTrue(owner, owner.contains("Palpation assessment:\n• Shoulder: tender on the left."))
@@ -278,5 +278,12 @@ class LogicTest {
         val own = Reports.ownerSummary(ctx)
         assertTrue(own, own.contains("• Withers: tender on the left; tight both sides."))
         assertTrue(own, own.contains("• Hindquarters: low tone on the left."))
+    }
+
+    @Test fun retiredVentralScoresDropOnNextVisit() {
+        val last = Visit(d = "1 Dec", s = mapOf("p_h_rec_L" to 2, "tn_p_h_rec_L" to 1, "p_h_add_L" to 1), t = mapOf("p_h_rec_L|heat" to true))
+        val next = carryForward(last, "9 Dec")!!
+        assertFalse("p_h_rec_L" in next.s); assertFalse("tn_p_h_rec_L" in next.s); assertTrue(next.t.isEmpty())
+        assertEquals(1, next.s["p_h_add_L"])
     }
 }

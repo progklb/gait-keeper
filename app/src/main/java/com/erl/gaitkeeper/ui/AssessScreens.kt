@@ -291,32 +291,17 @@ fun ConformationScreen(vm: AppViewModel) {
 
 @Composable
 fun PalpationScreen(vm: AppViewModel) {
-    // trial switcher so the alternative layouts can be compared on the device
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
-        Text("Layout to try:", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 10.dp))
-        Toggle(
-            listOf("current" to "Current", "A" to "A · Both sides", "B" to "B · Muscle list", "C" to "C · Step through"),
-            vm.palpLayout, { vm.palpLayout = it },
-        )
-    }
-    val muscleViews = if (vm.palpLayout == "B")
-        listOf(PalpView.LATERAL.name to "Muscles", PalpView.TENDONS.name to "Tendons & ligaments")
-    else listOf(PalpView.LATERAL.name to "Lateral", PalpView.VENTRAL.name to "Ventral", PalpView.TENDONS.name to "Tendons & ligaments")
-    val view = if (vm.palpLayout == "B" && vm.palpView == PalpView.VENTRAL) PalpView.LATERAL else vm.palpView
-    Toggle(muscleViews, view.name, { vm.palpView = PalpView.valueOf(it) }, Modifier.padding(bottom = 12.dp))
+    val view = if (vm.palpView == PalpView.TENDONS) PalpView.TENDONS else PalpView.LATERAL
+    Toggle(
+        listOf(PalpView.LATERAL.name to "Muscles", PalpView.TENDONS.name to "Tendons & ligaments"),
+        view.name, { vm.palpView = PalpView.valueOf(it) }, Modifier.padding(bottom = 12.dp),
+    )
     when (view) {
-        PalpView.LATERAL -> when (vm.palpLayout) {
-            "A" -> BothSidesPalpation(vm)
-            "B" -> MuscleListPalpation(vm)
-            "C" -> StepThroughPalpation(vm)
-            else -> LateralPalpation(vm)
-        }
-        PalpView.VENTRAL -> SpinalMap(vm, dorsal = false)
         PalpView.TENDONS -> TendonMap(vm)
+        else -> BothSidesPalpation(vm)
     }
 }
 
-// ---------------------------------------------------------- alternative palpation layouts (trial)
 
 private fun lateralMarkers(vm: AppViewModel, gk: GkColors, side: String, open: String?) = Cfg.REG.map { r ->
     val k = "p_${r.key}_$side"
@@ -327,7 +312,7 @@ private fun lateralMarkers(vm: AppViewModel, gk: GkColors, side: String, open: S
 
 private fun lateralTags(key: String) = if (key == "tail") Cfg.TAIL_TAGS else Cfg.TAGS
 
-/** A: left and right maps side by side, so both sides are visible at once without a toggle. */
+/** Left and right muscle maps side by side, so both sides are visible at once without a toggle. */
 @Composable
 private fun BothSidesPalpation(vm: AppViewModel) {
     val gk = LocalGk.current
@@ -359,139 +344,6 @@ private fun BothSidesPalpation(vm: AppViewModel) {
     open?.let { (sd, key) ->
         val r = Cfg.REG.first { it.key == key }
         MuscleDialog(vm, "${Cfg.sideName(sd)} ${r.label}", "p_${r.key}_$sd", lateralTags(r.key)) { open = null }
-    }
-}
-
-/** B: no map. Every muscle as a row with a Left and Right button showing its grades; tap to grade. */
-@Composable
-private fun MuscleListPalpation(vm: AppViewModel) {
-    val cur = vm.cur
-    var open by remember { mutableStateOf<Triple<String, String, List<String>>?>(null) }  // key, title, tags
-    @Composable
-    fun Cell(k: String, title: String, tags: List<String>, modifier: Modifier) {
-        val v = cur.s[k] ?: 0
-        val t = cur.s[toneKey(k)]
-        val n = cur.t.count { (x, on) -> on && x.startsWith("$k|") }
-        val graded = v > 0 || (t != null && t != 0) || n > 0
-        val text = if (!graded) "–" else listOfNotNull(
-            "T$v", when (t) { null, 0 -> null; -1 -> "low"; else -> "+$t" }, if (n > 0) "$n finding${if (n > 1) "s" else ""}" else null,
-        ).joinToString(" · ")
-        Box(
-            modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).background(toneColor(LocalGk.current, t))
-                .border(1.dp, if (vm.changed(k) || vm.changed(toneKey(k))) LocalGk.current.accent2 else LocalGk.current.line, RoundedCornerShape(10.dp))
-                .clickable { open = Triple(k, title, tags) },
-            contentAlignment = Alignment.Center,
-        ) { Text(text, style = MaterialTheme.typography.labelLarge) }
-    }
-    @Composable
-    fun Header() = Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-        Spacer(Modifier.weight(1.4f))
-        Text("Left", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Spacer(Modifier.width(8.dp))
-        Text("Right", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-    }
-    SectionCard("Body muscles", "Tap Left or Right to grade. Box colour = tone, T = tenderness.") {
-        Header()
-        Cfg.REG.forEach { r ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(r.label, Modifier.weight(1.4f), style = MaterialTheme.typography.bodyMedium)
-                Cell("p_${r.key}_L", "Left ${r.label}", lateralTags(r.key), Modifier.weight(1f))
-                Spacer(Modifier.width(8.dp))
-                Cell("p_${r.key}_R", "Right ${r.label}", lateralTags(r.key), Modifier.weight(1f))
-            }
-        }
-    }
-    SectionCard("Underside", "Chest, belly and inner thigh.") {
-        Header()
-        Cfg.HYP.forEach { r ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(r.long, Modifier.weight(1.4f), style = MaterialTheme.typography.bodyMedium)
-                if (r.bilateral) {
-                    Cell("p_h_${r.id}_L", "Left ${r.long}", r.tags ?: Cfg.TAGS, Modifier.weight(1f))
-                    Spacer(Modifier.width(8.dp))
-                    Cell("p_h_${r.id}_R", "Right ${r.long}", r.tags ?: Cfg.TAGS, Modifier.weight(1f))
-                } else Cell("p_h_${r.id}_C", r.long, r.tags ?: Cfg.TAGS, Modifier.weight(2f).padding(start = 0.dp))
-            }
-        }
-    }
-    ToneLegend(showChanged = vm.saved.isNotEmpty())
-    open?.let { (k, title, tags) -> MuscleDialog(vm, title, k, tags) { open = null } }
-}
-
-/** C: map on the left, grading panel on the right, with Previous / Next to work head to tail. */
-@Composable
-private fun StepThroughPalpation(vm: AppViewModel) {
-    val gk = LocalGk.current
-    val side = vm.palpSide
-    val idx = Cfg.REG.indexOfFirst { it.key == vm.palpSel }.coerceAtLeast(0)
-    val r = Cfg.REG[idx]
-    val k = "p_${r.key}_$side"
-    fun go(step: Int) {
-        val n = idx + step
-        when {
-            n >= Cfg.REG.size && side == "L" -> { vm.palpSide = "R"; vm.palpSel = Cfg.REG.first().key }
-            n < 0 && side == "R" -> { vm.palpSide = "L"; vm.palpSel = Cfg.REG.last().key }
-            else -> vm.palpSel = Cfg.REG[n.coerceIn(0, Cfg.REG.size - 1)].key
-        }
-    }
-    MapDetail(
-        map = {
-            SectionCard("Lateral body map", "Work head to tail with Next, or tap any muscle.",
-                trailing = { Toggle(listOf("L" to "Left", "R" to "Right"), side, { vm.palpSide = it }) }) {
-                BodyMap(R.drawable.map_lateral, 400f, 230f, 0f, 0f, 400f, 230f, side == "L",
-                    lateralMarkers(vm, gk, side, r.key), { vm.palpSel = it }, "Horse body map")
-                ToneLegend(showChanged = vm.saved.isNotEmpty())
-            }
-        },
-        detail = {
-            SectionCard("${Cfg.sideName(side)} ${r.label}", "Muscle ${idx + 1} of ${Cfg.REG.size}, ${Cfg.sideName(side).lowercase()} side") {
-                MuscleGrades(vm, k, lateralTags(r.key))
-                Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.OutlinedButton({ go(-1) }, enabled = !(idx == 0 && side == "L")) { Text("← Previous") }
-                    Spacer(Modifier.weight(1f))
-                    val last = idx == Cfg.REG.size - 1
-                    androidx.compose.material3.Button({ go(1) }, enabled = !(last && side == "R")) {
-                        Text(if (last && side == "L") "Right side →" else "Next →")
-                    }
-                }
-            }
-        },
-    )
-}
-
-@Composable
-private fun LateralPalpation(vm: AppViewModel) {
-    val cur = vm.cur
-    val side = vm.palpSide
-    val fl = side == "L"
-    var open by remember { mutableStateOf<String?>(null) }  // region key whose popup is showing
-    MapDetail(
-        map = {
-            SectionCard(
-                "Lateral body map", "Tap a muscle to grade tenderness and tone.",
-                trailing = { Toggle(listOf("L" to "Left", "R" to "Right"), side, { vm.palpSide = it }) },
-            ) {
-                BodyMap(
-                    R.drawable.map_lateral, 400f, 230f, 0f, 0f, 400f, 230f, fl,
-                    Cfg.REG.map { r ->
-                        val k = "p_${r.key}_$side"
-                        val v = cur.s[k] ?: 0
-                        MapMarker(r.key, if (fl) 400 - r.x else r.x, r.y, v, "$v", r.key == open, vm.changed(k) || vm.changed(toneKey(k)), toneColor(LocalGk.current, cur.s[toneKey(k)]))
-                    },
-                    { vm.palpSel = it; open = it }, "Horse body map",
-                )
-                ToneLegend(showChanged = vm.saved.isNotEmpty())
-            }
-        },
-        detail = {
-            RecordedCard(vm, Cfg.REG.map { r -> "p_${r.key}_$side" to "${Cfg.sideName(side)} ${r.label}" }) { k ->
-                open = k.removePrefix("p_").removeSuffix("_$side")
-            }
-        },
-    )
-    open?.let { key ->
-        val r = Cfg.REG.first { it.key == key }
-        MuscleDialog(vm, "${Cfg.sideName(side)} ${r.label}", "p_${r.key}_$side", if (r.key == "tail") Cfg.TAIL_TAGS else Cfg.TAGS) { open = null }
     }
 }
 
@@ -577,7 +429,7 @@ private fun MuscleDialog(vm: AppViewModel, title: String, k: String, tags: List<
 private fun RecordedCard(vm: AppViewModel, items: List<Pair<String, String>>, onOpen: (String) -> Unit) {
     val cur = vm.cur
     val rows = items.filter { (k, _) -> (cur.s[k] ?: 0) > 0 || (cur.s[toneKey(k)] ?: 0) != 0 || cur.t.any { (t, on) -> on && t.startsWith("$k|") } }
-    SectionCard("Recorded on this view", if (rows.isEmpty()) "Nothing yet. Tap a muscle on the map to grade it." else "Tap a line to change it.") {
+    SectionCard("Recorded today", if (rows.isEmpty()) "Nothing yet. Tap a muscle on the map to grade it." else "Tap a line to change it.") {
         rows.forEachIndexed { i, (k, label) ->
             if (i > 0) HorizontalDivider(color = LocalGk.current.line)
             val parts = listOfNotNull(
@@ -619,33 +471,6 @@ fun SpinalMap(vm: AppViewModel, dorsal: Boolean) {
     labels += MapLabel(4f, 554f, if (dorsal) "Dorsal view - head at top" else "Ventral view - head at top, left on your right", 9f, muted = true)
     val r = set.first { selKey.startsWith(pre + it.id + "_") }
     val sd = selKey.takeLast(1)
-    var open by remember { mutableStateOf<String?>(null) }
-    val gkc = LocalGk.current
-    if (!dorsal) {
-        // ventral muscles: tap opens a popup with tenderness and tone
-        markers.replaceAll { m -> m.copy(selected = m.id == open, changed = m.changed || vm.changed(toneKey(m.id)), fill = toneColor(gkc, cur.s[toneKey(m.id)])) }
-        MapDetail(
-            map = {
-                SectionCard("Ventral map", "Tap a muscle to grade tenderness and tone.") {
-                    BodyMap(
-                        R.drawable.map_ventral, 300f, 560f, 150f - iw / 2, 0f, iw, 560f, false, markers,
-                        { k -> select(k); open = k }, "Ventral body map",
-                        modifier = Modifier.fillMaxWidth(), maxHeight = 620.dp, labels = labels,
-                    )
-                    ToneLegend(showChanged = vm.saved.isNotEmpty())
-                }
-            },
-            detail = {
-                RecordedCard(vm, set.flatMap { rr -> rr.sides.map { s2 -> pre + rr.id + "_" + s2 to (if (s2 == "C") "" else Cfg.sideName(s2) + " ") + rr.long } }) { open = it }
-            },
-        )
-        open?.let { k ->
-            val rr = set.first { k.startsWith(pre + it.id + "_") }
-            val s2 = k.takeLast(1)
-            MuscleDialog(vm, (if (s2 == "C") "" else Cfg.sideName(s2) + " ") + rr.long, k, rr.tags ?: Cfg.TAGS) { open = null }
-        }
-        return
-    }
     MapDetail(
         map = {
             SectionCard(if (dorsal) "Dorsal map" else "Ventral map") {

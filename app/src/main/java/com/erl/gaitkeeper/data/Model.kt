@@ -82,7 +82,11 @@ fun recheckLabel(iso: String): String = try {
  * pace. Modalities, notes, extra limbs, plan and re-check date start empty.
  */
 fun carryForward(last: Visit?, today: String): Visit =
-    last?.copy(m = emptyList(), n = "", cn = "", x = emptyMap(), iso = null, d = today, pl = emptyList(), rc = "", pt = emptyMap(), po = emptyMap(), pr = emptyMap(), ps = emptyMap()) ?: Visit(d = today)
+    last?.let { l ->
+        // drop old ventral-map scores (and their tone) that can no longer be seen or edited
+        val gone = Cfg.RETIRED_VENTRAL.flatMap { listOf(it, "tn_$it") }.toSet()
+        l.copy(s = l.s - gone, t = l.t.filterKeys { it.substringBefore("|") !in gone })
+    }?.copy(m = emptyList(), n = "", cn = "", x = emptyMap(), iso = null, d = today, pl = emptyList(), rc = "", pt = emptyMap(), po = emptyMap(), pr = emptyMap(), ps = emptyMap()) ?: Visit(d = today)
 
 // ---------------------------------------------------------------- JSON (prototype-compatible)
 

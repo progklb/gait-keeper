@@ -52,7 +52,13 @@ object Cfg {
         Region("hipflex", "Hip flexors", 150f, 72f), Region("gluteal", "Gluteals", 120f, 38f),
         Region("tail", "Tail", 62f, 66f), Region("hamstring", "Proximal hamstrings", 98f, 70f),
         Region("hamstringD", "Distal hamstrings", 123f, 114f),
+        // underside muscles (were on the ventral map); h_add keeps its old key so earlier scores carry over
+        Region("h_pecD", "Descending pectorals", 292f, 114f), Region("h_pecA", "Ascending pectorals", 236f, 126f),
+        Region("h_abd", "Abdominals", 185f, 122f), Region("h_add", "Adductors", 158f, 134f),
     )
+
+    /** Score keys from the old ventral map that no longer have a place on any map. */
+    val RETIRED_VENTRAL = listOf("pec", "rec", "obl", "ilp").flatMap { id -> listOf("L", "R").map { "p_h_${id}_$it" } }
 
     // ---- dorsal (EPAX) and ventral (HYP) maps ----
     data class Spinal(

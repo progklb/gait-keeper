@@ -86,8 +86,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var palpView by mutableStateOf(PalpView.LATERAL)
     var palpSide by mutableStateOf("L")
     var palpSel by mutableStateOf("thoracic")
-    /** Palpation layout being trialled: "current", "A" both sides, "B" muscle list, "C" step through. */
-    var palpLayout by mutableStateOf("current")
     var ventralSel by mutableStateOf("p_h_pec_L")
     var tendonLimb by mutableStateOf("LF")
     var tendonSel by mutableStateOf("DDFT")

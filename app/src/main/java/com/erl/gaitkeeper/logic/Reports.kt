@@ -166,10 +166,9 @@ object Reports {
             else centreFinding(r.long, "reduced mobility", "p_e_${r.id}_C", tags)
             f?.let { it to r.sides.maxOf { sd -> c["p_e_${r.id}_$sd"] ?: 0 } }
         }
-        fun ventralF() = Cfg.HYP.mapNotNull { r -> pairFinding(r.long, "reactivity", "p_h_${r.id}_L", "p_h_${r.id}_R", Cfg.TAGS)?.let { it to maxOf(c["p_h_${r.id}_L"] ?: 0, c["p_h_${r.id}_R"] ?: 0) } }
         /** Muscle tone per left/right pair: raised tone graded 1–3 (like reactivity), low tone named. */
         fun toneF(): List<String> {
-            val pairs = Cfg.REG.map { it.label to "p_${it.key}" } + Cfg.HYP.map { it.long to "p_h_${it.id}" }
+            val pairs = Cfg.REG.map { it.label to "p_${it.key}" }
             return pairs.mapNotNull { (label, base) ->
                 val lk = "tn_${base}_L"; val rk = "tn_${base}_R"
                 val l = c[lk] ?: 0; val r = c[rk] ?: 0
@@ -213,7 +212,7 @@ object Reports {
             key += "- ${g.label}: $sv/5" + (if (limbs.isNotEmpty()) " ${limbs.joinToString("/")}" else "") +
                 (pattern(cur, g.key)?.let { " (${it.cls} ${it.term})" } ?: "") + "."
         }
-        val sorePalp = (lateralF() + ventralF() + dorsalF()).filter { it.second >= 2 }.map { it.first.substringBefore(" [") }
+        val sorePalp = (lateralF() + dorsalF()).filter { it.second >= 2 }.map { it.first.substringBefore(" [") }
         if (sorePalp.isNotEmpty()) key += "- Palpation (2/3 or more): ${sorePalp.joinToString("; ")}."
         val tendons = tendonF().filter { it.second >= 1 }.map { it.first.substringBefore(" [") }
         if (tendons.isNotEmpty()) key += "- Tendon/ligament: ${tendons.joinToString("; ")}."
@@ -257,7 +256,7 @@ object Reports {
         out += ""
         out += "PALPATION"
         var any = false
-        val muscle = lateralF() + ventralF()
+        val muscle = lateralF()
         if (muscle.isNotEmpty()) { any = true; out += "- ${muscle.joinToString("; ") { it.first }}." }
         val tone = toneF()
         if (tone.isNotEmpty()) { any = true; out += "- Tone: ${tone.joinToString("; ")}." }
@@ -367,7 +366,6 @@ object Reports {
         val all = mutableListOf<Pair<String, String>>()
         Cfg.REG.forEach { r -> listOf("L", "R").forEach { s -> all += "p_${r.key}_$s" to "${Cfg.sideName(s)} ${r.label.lowercase()}" } }
         Cfg.EPAX.forEach { r -> r.sides.forEach { s -> all += "p_e_${r.id}_$s" to ((if (s == "C") "" else Cfg.sideName(s) + " ") + r.long.lowercase()) } }
-        Cfg.HYP.forEach { r -> r.sides.forEach { s -> all += "p_h_${r.id}_$s" to ((if (s == "C") "" else Cfg.sideName(s) + " ") + r.long.lowercase()) } }
         return all
     }
 
@@ -386,6 +384,7 @@ object Reports {
         // ventral map
         "h_pec" to "girth area", "h_rec" to "girth area", "h_obl" to "abdominals", "h_ilp" to "abdominals",
         "h_add" to "inner thigh muscles",
+        "h_pecA" to "girth area", "h_pecD" to "girth area", "h_abd" to "abdominals",
     )
     private val AREA_ORDER = listOf(
         "jaw", "neck", "shoulder", "behind the shoulder", "withers", "back", "flank", "girth area",
@@ -401,7 +400,6 @@ object Reports {
         val all = mutableListOf<Triple<String, String, String>>()
         Cfg.REG.forEach { r -> listOf("L", "R").forEach { s -> all += Triple("p_${r.key}_$s", AREA[r.key] ?: r.label.lowercase(), s) } }
         Cfg.EPAX.forEach { r -> r.sides.forEach { s -> all += Triple("p_e_${r.id}_$s", AREA["e_${r.id}"] ?: r.short.lowercase(), s) } }
-        Cfg.HYP.forEach { r -> r.sides.forEach { s -> all += Triple("p_h_${r.id}_$s", AREA["h_${r.id}"] ?: r.short.lowercase(), s) } }
         return all
     }
 
