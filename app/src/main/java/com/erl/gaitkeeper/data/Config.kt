@@ -45,7 +45,7 @@ object Cfg {
     val REG = listOf(
         Region("tmj", "TMJ", 372f, 36f), Region("mandible", "Masseter", 361f, 60f),
         Region("uneck", "Upper neck", 346f, 24f), Region("mneck", "Mid neck", 322f, 34f),
-        Region("lneck", "Lower neck", 301f, 49f), Region("newreg", "Distal Sling", 288f, 88f),
+        Region("lneck", "Lower neck", 301f, 49f), Region("newreg", "Distal Sling", 288f, 70f),
         Region("shoulder", "Triceps", 248f, 92f), Region("lats", "Latissimus", 229f, 63f),
         Region("withers", "Proximal Sling", 270f, 32f), Region("thoracic", "Caudal Trapezius", 232f, 36f),
         Region("thor3", "Thoracic epaxials", 196f, 36f), Region("lumbar", "Lumbar Epaxials", 160f, 34f),
@@ -53,8 +53,8 @@ object Cfg {
         Region("tail", "Tail", 62f, 66f), Region("hamstring", "Proximal hamstrings", 98f, 70f),
         Region("hamstringD", "Distal hamstrings", 123f, 114f),
         // underside muscles (were on the ventral map); h_add keeps its old key so earlier scores carry over
-        Region("h_pecD", "Descending pectorals", 292f, 114f), Region("h_pecA", "Ascending pectorals", 236f, 126f),
-        Region("h_abd", "Abdominals", 185f, 122f), Region("h_add", "Adductors", 158f, 134f),
+        Region("h_pecD", "Descending pectorals", 292f, 96f), Region("h_pecA", "Ascending pectorals", 236f, 126f),
+        Region("h_abd", "Abdominals", 185f, 101f), Region("h_add", "Adductors", 108f, 98f),
     )
 
     /** Score keys from the old ventral map that no longer have a place on any map. */
