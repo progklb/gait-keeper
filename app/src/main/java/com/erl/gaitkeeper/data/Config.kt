@@ -25,7 +25,8 @@ object Cfg {
     val ENDF = listOf("soft", "firm", "painful", "crepitus")
     val FT = listOf("upright pastern", "long sloping pastern", "short pastern")
     /** Hoof conformation findings: ticked from the hoof markers on the palpation maps (stored as cf_fetF/cf_fetH keys). */
-    val HOOF_FT = listOf("toe-in", "toe-out", "under-run heels", "long toe", "sheared heel", "wall flare", "boxy")
+    val HOOF_FT = listOf("toe-in", "toe-out", "under-run heels", "long toe", "sheared heel", "wall flare", "boxy",
+        "positive to hoof-testers", "heel sensitivity")
     val MODS = listOf("PEMF", "Tape", "Manual Therapy", "Cupping", "Shockwave", "Laser", "TENS", "Equissage")
     val CERV = listOf("", "to shoulder", "to girth", "to flank")
     val LIMB_KEYS = listOf("LF", "RF", "LH", "RH")
@@ -65,7 +66,7 @@ object Cfg {
 
     /** Hoof markers on the palpation maps; id matches the conformation point that stores the findings. */
     data class Hoof(val id: String, val label: String, val x: Float, val y: Float)
-    val HOOVES = listOf(Hoof("fetF", "Fore hoof", 352f, 209f), Hoof("fetH", "Hind hoof", 44f, 209f))
+    val HOOVES = listOf(Hoof("fetF", "Fore hoof", 201f, 211f), Hoof("fetH", "Hind hoof", 169f, 212f))
 
     // ---- dorsal (EPAX) and ventral (HYP) maps ----
     data class Spinal(
