@@ -92,7 +92,9 @@ class LogicTest {
 
     @Test fun ownerGaitTermsFollowGrade() {
         fun owner(g: Int) = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), Visit(d = "x", s = mapOf("trotS" to g), t = mapOf("trotS|LF" to true))))
+        assertTrue(owner(1).contains("Trot in a straight line: mild asymmetry in the left front leg."))
         assertTrue(owner(2).contains("Trot in a straight line: stiffness in the left front leg."))
+        assertTrue(owner(4).contains("Trot in a straight line: lameness in the left front leg."))
         assertTrue(owner(3).contains("Trot in a straight line: lameness in the left front leg."))
         assertTrue(owner(5).contains("Trot in a straight line: overt lameness in the left front leg."))
     }

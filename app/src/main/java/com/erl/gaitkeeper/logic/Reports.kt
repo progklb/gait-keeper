@@ -376,7 +376,7 @@ object Reports {
     }
 
     /** Owner wording for a gait grade: 1–2 stiffness, 3–4 lameness, 5 overt lameness. */
-    fun gaitTerm(g: Int) = when { g >= 5 -> "overt lameness"; g >= 3 -> "lameness"; g >= 1 -> "stiffness"; else -> "" }
+    fun gaitTerm(g: Int) = when { g >= 5 -> "overt lameness"; g >= 3 -> "lameness"; g == 2 -> "stiffness"; g == 1 -> "mild asymmetry"; else -> "" }
 
     private val GAIT_NAME = mapOf(
         "walk" to "Walk", "trotS" to "Trot in a straight line", "lungeL" to "Circle on the left rein",
