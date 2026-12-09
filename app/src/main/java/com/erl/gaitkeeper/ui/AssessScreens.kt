@@ -548,7 +548,7 @@ private fun TendonMap(vm: AppViewModel) {
     fun k(s: String) = "p_t_${limb}_$s"
     val markers = Cfg.TS.map { s ->
         val v = cur.s[k(s.key)] ?: 0
-        MapMarker(s.key, if (mirror) 280 - s.x else s.x, s.y, v, "$v", s.key == sel.key, vm.changed(k(s.key)))
+        MapMarker(s.key, if (mirror) 280 - s.x else s.x, s.y, v, "$v", s.key == sel.key)
     }
     val lines = Cfg.TS.map { s -> MapLine(if (mirror) 280 - s.x else s.x, s.y, 292f, s.y) }
     val labels = Cfg.TS.map { s -> MapLabel(298f, s.y + 4, s.key, 11f, bold = true) }
@@ -561,7 +561,7 @@ private fun TendonMap(vm: AppViewModel) {
                     { vm.tendonSel = it }, "Tendon and ligament map",
                     modifier = Modifier.fillMaxWidth(), maxHeight = 600.dp, labels = labels, lines = lines,
                 )
-                ScoreLegend(showChanged = vm.saved.isNotEmpty())
+                ScoreLegend(showChanged = false)
             }
         },
         detail = {

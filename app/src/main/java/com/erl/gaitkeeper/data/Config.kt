@@ -104,6 +104,7 @@ object Cfg {
         Structure("DDFT", "Deep digital flexor tendon (DDFT)", 158f, 587f),
         Structure("SDFT", "Superficial digital flexor tendon (SDFT)", 243f, 200f),
         Structure("SL", "Suspensory ligament (SL)", 228f, 409f),
+        Structure("SLB", "Suspensory ligament branches", 238f, 462f, "suspensory branches"),
         Structure("EXT", "Extensor tendon (common / long digital)", 170f, 290f, "extensor tendon"),
     )
     /** Where along a tendon the finding is: stored as tags on the structure's key. */
