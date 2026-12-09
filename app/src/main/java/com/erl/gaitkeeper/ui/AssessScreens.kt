@@ -488,58 +488,6 @@ private fun RecordedCard(vm: AppViewModel, items: List<Pair<String, String>>, on
 }
 
 @Composable
-fun SpinalMap(vm: AppViewModel, dorsal: Boolean) {
-    val cur = vm.cur
-    val set = if (dorsal) Cfg.EPAX else Cfg.HYP
-    val pre = if (dorsal) "p_e_" else "p_h_"
-    val selKey = (if (dorsal) vm.dorsalSel else vm.ventralSel).let { sk ->
-        if (set.any { sk.startsWith(pre + it.id + "_") }) sk else pre + set[0].id + if (set[0].bilateral) "_L" else "_C"
-    }
-    fun select(k: String) { if (dorsal) vm.dorsalSel = k else vm.ventralSel = k }
-    val xs = if (dorsal) mapOf("L" to -1, "R" to 1, "C" to 0) else mapOf("L" to 1, "R" to -1, "C" to 0)
-    val iw = if (dorsal) 127f else 99f
-    val markers = mutableListOf<MapMarker>()
-    val labels = mutableListOf<MapLabel>()
-    set.forEach { r ->
-        labels += MapLabel(228f, r.y + 3, r.short, 9f)
-        r.sides.forEach { sd ->
-            val k = pre + r.id + "_" + sd
-            val v = cur.s[k] ?: 0
-            val cx = 150f + r.offset * xs.getValue(sd)
-            markers += MapMarker(k, cx, r.y, v, "$v", k == selKey, vm.changed(k))
-            if (r.bilateral) labels += MapLabel(cx, r.y - 15, sd, 8f, center = true, muted = true)
-        }
-    }
-    labels += MapLabel(4f, 554f, if (dorsal) "Dorsal view - head at top" else "Ventral view - head at top, left on your right", 9f, muted = true)
-    val r = set.first { selKey.startsWith(pre + it.id + "_") }
-    val sd = selKey.takeLast(1)
-    MapDetail(
-        map = {
-            SectionCard(if (dorsal) "Dorsal map" else "Ventral map") {
-                BodyMap(
-                    if (dorsal) R.drawable.map_dorsal else R.drawable.map_ventral, 300f, 560f,
-                    150f - iw / 2, 0f, iw, 560f, false, markers, ::select,
-                    if (dorsal) "Dorsal body map" else "Ventral body map",
-                    modifier = Modifier.fillMaxWidth(), maxHeight = 620.dp, labels = labels,
-                )
-                ScoreLegend(showChanged = vm.saved.isNotEmpty())
-            }
-        },
-        detail = {
-            SectionCard((if (sd == "C") "" else Cfg.sideName(sd) + " ") + r.long,
-                if (dorsal) "Response to mobilisation: 0 = moves freely, 3 = marked resistance or pain" else null) {
-                LabeledRow(if (dorsal) "Mobilisation response 0–3" else "Tenderness 0–3") {
-                    ScoreRow(cur.s[selKey], 3, { vm.toggleScore(selKey, it) })
-                }
-                LabeledRow("Findings") {
-                    ChipFlow(r.tags ?: if (dorsal) Cfg.DTAGS else Cfg.TAGS, { cur.on("$selKey|$it") }, { vm.toggleTag("$selKey|$it") })
-                }
-            }
-        },
-    )
-}
-
-@Composable
 private fun TendonMap(vm: AppViewModel) {
     val cur = vm.cur
     val limb = vm.tendonLimb
@@ -580,49 +528,147 @@ private fun TendonMap(vm: AppViewModel) {
 
 @Composable
 fun RomScreen(vm: AppViewModel) {
-    Toggle(
-        listOf(RomView.LATERAL.name to "Lateral", RomView.DORSAL.name to "Dorsal"),
-        vm.romView.name, { vm.romView = RomView.valueOf(it) }, Modifier.padding(bottom = 12.dp),
-    )
-    if (vm.romView == RomView.DORSAL) { SpinalMap(vm, dorsal = true); return }
-    val cur = vm.cur
-    val rs = vm.romSide
-    val fl = rs == "L"
-    val sel = Cfg.RJ.firstOrNull { it.key == vm.romSel } ?: Cfg.RJ.first { it.key == "jaw" }
-    val k = sel.key + rs
-    MapDetail(
-        map = {
-            SectionCard("ROM – lateral", trailing = { Toggle(listOf("L" to "Left", "R" to "Right"), rs, { vm.romSide = it }) }) {
+    // one page: both lateral sides on top, the dorsal spine and today's list below; tap anything to grade it
+    var open by remember { mutableStateOf<String?>(null) }  // score key, e.g. "hockL" or "p_e_c12_L"
+    BoxWithConstraints {
+        val wide = maxWidth >= 720.dp
+        val side: @Composable (String, Modifier) -> Unit = { sd, m ->
+            SectionCard("${Cfg.sideName(sd)} side", "Tap a joint.", modifier = m) {
                 BodyMap(
-                    R.drawable.map_lateral, 400f, 230f, 0f, 0f, 400f, 230f, fl,
-                    Cfg.RJ.map { r ->
-                        val v = cur.s[r.key + rs] ?: 0
-                        val neck = r.key == "cerv"
-                        // neck: 1 = reaches shoulder (most restricted) .. 3 = flank (best)
-                        val level = if (neck) (if (v != 0) 4 - v else 0) else v
-                        val label = if (neck) (if (v != 0) "SGF"[(v - 1).coerceIn(0, 2)].toString() else "0") else "$v"
-                        MapMarker(r.key, if (fl) 400 - r.x else r.x, r.y, level, label, r.key == sel.key, vm.changed(r.key + rs))
-                    },
-                    { vm.romSel = it }, "ROM lateral map",
-                    labels = listOf(MapLabel(8f, 14f, "${Cfg.sideName(rs)} side · tap a joint", 11f)),
+                    R.drawable.map_lateral, 400f, 230f, 0f, 0f, 400f, 230f, sd == "L",
+                    romMarkers(vm, sd, open), { open = it + sd }, "${Cfg.sideName(sd)} side joints",
                 )
-                ScoreLegend(showChanged = vm.saved.isNotEmpty())
             }
-        },
-        detail = {
-            SectionCard("${Cfg.sideName(rs)} ${sel.label}") {
-                if (sel.key == "cerv") {
-                    LabeledRow("Nose reaches…") {
-                        ScoreRow(cur.s[k], 3, { vm.toggleScore(k, it) }, min = 1, labels = Cfg.CERV.drop(1))
-                    }
-                } else {
-                    LabeledRow("Mobilisation response 0–3") { ScoreRow(cur.s[k], 3, { vm.toggleScore(k, it) }) }
-                    LabeledRow("End-feel") { ChipFlow(Cfg.ENDF, { cur.on("$k|$it") }, { vm.toggleTag("$k|$it") }) }
+        }
+        Column {
+            if (wide) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { side("L", Modifier.weight(1f)); side("R", Modifier.weight(1f)) }
+            else { side("L", Modifier); side("R", Modifier) }
+            ScoreLegend(showChanged = vm.saved.isNotEmpty())
+            Muted("0 = moves freely, 3 = marked resistance or pain. Neck marker: S = shoulder, G = girth, F = flank.", Modifier.padding(top = 2.dp, bottom = 10.dp))
+            if (wide) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                DorsalCard(vm, open, { open = it }, Modifier.weight(0.85f))
+                RomRecorded(vm, { open = it }, Modifier.weight(1.15f))
+            } else {
+                DorsalCard(vm, open, { open = it }, Modifier)
+                RomRecorded(vm, { open = it }, Modifier)
+            }
+        }
+    }
+    open?.let { RomDialog(vm, it) { open = null } }
+}
+
+private fun romMarkers(vm: AppViewModel, sd: String, open: String?) = Cfg.RJ.map { r ->
+    val k = r.key + sd
+    val v = vm.cur.s[k] ?: 0
+    val neck = r.key == "cerv"
+    // neck: 1 = reaches shoulder (most restricted) .. 3 = flank (best)
+    val level = if (neck) (if (v != 0) 4 - v else 0) else v
+    val label = if (neck) (if (v != 0) "SGF"[(v - 1).coerceIn(0, 2)].toString() else "–") else "$v"
+    MapMarker(r.key, if (sd == "L") 400 - r.x else r.x, r.y, level, label, k == open, vm.changed(k))
+}
+
+@Composable
+private fun DorsalCard(vm: AppViewModel, open: String?, onOpen: (String) -> Unit, modifier: Modifier) {
+    val markers = mutableListOf<MapMarker>()
+    val labels = mutableListOf<MapLabel>()
+    val xs = mapOf("L" to -1, "R" to 1, "C" to 0)
+    Cfg.EPAX.forEach { r ->
+        labels += MapLabel(228f, r.y + 3, r.short, 9f)
+        r.sides.forEach { sd ->
+            val k = "p_e_${r.id}_$sd"
+            val cx = 150f + r.offset * xs.getValue(sd)
+            markers += MapMarker(k, cx, r.y, vm.cur.s[k] ?: 0, "${vm.cur.s[k] ?: 0}", k == open, vm.changed(k))
+            if (r.bilateral) labels += MapLabel(cx, r.y - 15, sd, 8f, center = true, muted = true)
+        }
+    }
+    SectionCard("Spine from above", "Head at the top. Tap a level to grade mobilisation.", modifier = modifier) {
+        BodyMap(
+            R.drawable.map_dorsal, 300f, 560f, 150f - 127f / 2, 0f, 127f, 560f, false, markers, onOpen,
+            "Dorsal spine map", modifier = Modifier.fillMaxWidth(), maxHeight = 520.dp, labels = labels,
+        )
+    }
+}
+
+/** Everything graded on this page today, so nothing is hidden behind a side toggle. */
+@Composable
+private fun RomRecorded(vm: AppViewModel, onOpen: (String) -> Unit, modifier: Modifier) {
+    val cur = vm.cur
+    val rows = mutableListOf<Triple<String, String, String>>()  // key, title, summary
+    listOf("L", "R").forEach { sd ->
+        Cfg.RJ.forEach { r ->
+            val k = r.key + sd
+            val v = cur.s[k] ?: 0
+            val ef = Cfg.ENDF.filter { cur.on("$k|$it") }
+            val text = if (r.key == "cerv") (if (v != 0) "nose reaches ${Cfg.CERV[v.coerceIn(1, 3)].removePrefix("to ")}" else "")
+            else listOfNotNull(if (v > 0) "$v/3" else null, ef.takeIf { it.isNotEmpty() }?.joinToString(", ")).joinToString(" · ")
+            if (text.isNotEmpty()) rows += Triple(k, "${Cfg.sideName(sd)} ${r.label}", text)
+        }
+    }
+    Cfg.EPAX.forEach { r ->
+        r.sides.forEach { sd ->
+            val k = "p_e_${r.id}_$sd"
+            val v = cur.s[k] ?: 0
+            val t = (r.tags ?: Cfg.DTAGS).filter { cur.on("$k|$it") }
+            val text = listOfNotNull(if (v > 0) "$v/3" else null, t.takeIf { it.isNotEmpty() }?.joinToString(", ")).joinToString(" · ")
+            if (text.isNotEmpty()) rows += Triple(k, (if (sd == "C") "" else Cfg.sideName(sd) + " ") + r.long, text)
+        }
+    }
+    SectionCard("Recorded today", if (rows.isEmpty()) "Nothing yet. Tap a joint or spinal level to grade it." else "Tap a line to change it.", modifier = modifier) {
+        rows.forEachIndexed { i, (k, title, text) ->
+            if (i > 0) HorizontalDivider(color = LocalGk.current.line)
+            Column(Modifier.fillMaxWidth().clickable { onOpen(k) }.padding(vertical = 8.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Muted(text)
+            }
+        }
+    }
+}
+
+/** Popup for one joint or spinal level. */
+@Composable
+private fun RomDialog(vm: AppViewModel, k: String, onDismiss: () -> Unit) {
+    val cur = vm.cur
+    val spinal = k.startsWith("p_e_")
+    val title: String
+    val body: @Composable () -> Unit
+    if (spinal) {
+        val sd = k.takeLast(1)
+        val r = Cfg.EPAX.first { k == "p_e_${it.id}_$sd" }
+        title = (if (sd == "C") "" else Cfg.sideName(sd) + " ") + r.long
+        body = {
+            LabeledRow("Mobilisation response 0–3") { ScoreRow(cur.s[k], 3, { vm.toggleScore(k, it) }) }
+            LabeledRow("Findings") { ChipFlow(r.tags ?: Cfg.DTAGS, { cur.on("$k|$it") }, { vm.toggleTag("$k|$it") }) }
+            Muted("0 = moves freely, 3 = marked resistance or pain.")
+        }
+    } else {
+        val sd = k.takeLast(1)
+        val r = Cfg.RJ.first { it.key == k.dropLast(1) }
+        title = "${Cfg.sideName(sd)} ${r.label}"
+        body = {
+            if (r.key == "cerv") {
+                LabeledRow("Nose reaches…") { ScoreRow(cur.s[k], 3, { vm.toggleScore(k, it) }, min = 1, labels = Cfg.CERV.drop(1)) }
+            } else {
+                LabeledRow("Mobilisation response 0–3") { ScoreRow(cur.s[k], 3, { vm.toggleScore(k, it) }) }
+                LabeledRow("End-feel") { ChipFlow(Cfg.ENDF, { cur.on("$k|$it") }, { vm.toggleTag("$k|$it") }) }
+                Muted("0 = moves freely, 3 = marked resistance or pain.")
+            }
+        }
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        androidx.compose.material3.Surface(
+            shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp,
+            modifier = Modifier.widthIn(max = 560.dp),
+        ) {
+            Column(Modifier.padding(20.dp)) {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                body()
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Spacer(Modifier.weight(1f))
+                    androidx.compose.material3.Button(onDismiss) { Text("Done") }
                 }
-                Muted("0 = moves freely, 3 = marked resistance or pain. Neck: S = shoulder, G = girth, F = flank.")
             }
-        },
-    )
+        }
+    }
 }
 
 /** Reps, sets, how long and how often for one ticked plan item: type anything, or tap a quick pick. */
