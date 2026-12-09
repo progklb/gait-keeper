@@ -167,6 +167,31 @@ object Reports {
             f?.let { it to r.sides.maxOf { sd -> c["p_e_${r.id}_$sd"] ?: 0 } }
         }
         fun ventralF() = Cfg.HYP.mapNotNull { r -> pairFinding(r.long, "reactivity", "p_h_${r.id}_L", "p_h_${r.id}_R", Cfg.TAGS)?.let { it to maxOf(c["p_h_${r.id}_L"] ?: 0, c["p_h_${r.id}_R"] ?: 0) } }
+        /** Muscle tone per left/right pair: raised tone graded 1–3 (like reactivity), low tone named. */
+        fun toneF(): List<String> {
+            val pairs = Cfg.REG.map { it.label to "p_${it.key}" } + Cfg.HYP.map { it.long to "p_h_${it.id}" }
+            return pairs.mapNotNull { (label, base) ->
+                val lk = "tn_${base}_L"; val rk = "tn_${base}_R"
+                val l = c[lk] ?: 0; val r = c[rk] ?: 0
+                if (l == 0 && r == 0) return@mapNotNull null
+                val name = lcl(label)
+                val parts = mutableListOf<String>()
+                when {
+                    l > 0 && r > 0 -> parts += "Bilateral $name increased tone" + when {
+                        l == r -> " ($l/3)"; l > r -> " L>R ($l/3, $r/3)"; else -> " R>L ($r/3, $l/3)"
+                    }
+                    l > 0 -> parts += "Left $name increased tone $l/3"
+                    r > 0 -> parts += "Right $name increased tone $r/3"
+                }
+                when {
+                    l < 0 && r < 0 -> parts += "Bilateral $name reduced tone"
+                    l < 0 -> parts += "Left $name reduced tone"
+                    r < 0 -> parts += "Right $name reduced tone"
+                }
+                val pl = p[lk] ?: 0; val pr = p[rk] ?: 0
+                parts.joinToString("; ") + if (!first && (pl != l || pr != r)) " (was L$pl R$pr)" else ""
+            }
+        }
         fun tendonF() = listOf("F" to "fore", "H" to "hind").flatMap { (end, word) ->
             Cfg.TS.mapNotNull { s ->
                 pairFinding("$word ${s.key}", "pain on palpation", "p_t_L${end}_${s.key}", "p_t_R${end}_${s.key}", Cfg.TTAGS)
@@ -234,6 +259,8 @@ object Reports {
         var any = false
         val muscle = lateralF() + ventralF()
         if (muscle.isNotEmpty()) { any = true; out += "- ${muscle.joinToString("; ") { it.first }}." }
+        val tone = toneF()
+        if (tone.isNotEmpty()) { any = true; out += "- Tone: ${tone.joinToString("; ")}." }
         listOf("Dorsal" to dorsalF(), "Tendons / ligaments" to tendonF()).forEach { (group, list) ->
             if (list.isNotEmpty()) { any = true; out += "- $group: ${list.joinToString("; ") { it.first }}." }
         }
@@ -298,6 +325,7 @@ object Reports {
         out += "GRADING SCALES"
         out += "- Gait (AAEP 0–5): 0 sound; 1 hard to see, not consistent; 2 hard to see at walk or straight-line trot, consistent under some conditions; 3 consistent at trot; 4 obvious at walk; 5 minimal weight bearing or unable to move."
         out += "- Palpation reactivity (0–3): 0 none; 1 mild; 2 moderate; 3 marked."
+        out += "- Muscle tone: increased tone 1 mild, 2 moderate, 3 marked; reduced tone noted where found."
         out += "- Dorsal spinal mobilisation (0–3): 0 moves freely; 1 mild; 2 moderate; 3 marked resistance or pain."
         out += "- Tendon / ligament pain on palpation (0–3): 0 none; 1 mild; 2 moderate; 3 marked."
         out += "- Joint mobilisation, reduced range (0–3): 0 full range; 1 mild; 2 moderate; 3 marked."
@@ -467,16 +495,25 @@ object Reports {
             val now = maxOf(l, r, cc)
             val before = ks.maxOf { pv(it.first) }
             val label = area.replaceFirstChar { it.uppercase() }
-            if (now == 0) { if (!first && before > 0) settled += area; continue }
-            val where = when {
+            // tone: raised = "tight", low = "low tone"
+            fun tn(side: String) = ks.filter { it.third == side }.map { c["tn_" + it.first] ?: 0 }
+            val tl = tn("L"); val tr = tn("R")
+            val tightL = tl.any { it > 0 }; val tightR = tr.any { it > 0 }
+            val lowL = tl.any { it < 0 }; val lowR = tr.any { it < 0 }
+            fun sides(a: Boolean, b: Boolean, word: String) = when {
+                a && b -> "$word both sides"; a -> "$word on the left"; b -> "$word on the right"; else -> null
+            }
+            val tone = listOfNotNull(sides(tightL, tightR, "tight"), sides(lowL, lowR, "low tone"))
+            if (now == 0 && tone.isEmpty()) { if (!first && before > 0) settled += area; continue }
+            val where = if (now == 0) null else when {
                 l > 0 && r > 0 && l == r -> "tender both sides"
                 l > 0 && r > 0 -> "tender both sides, ${if (r > l) "right worse than left" else "left worse than right"}"
                 l > 0 -> "tender on the left"
                 r > 0 -> "tender on the right"
                 else -> "tender"
             }
-            val change = if (first) "" else if (now < before) " (better than last time)" else if (now > before) " (worse than last time)" else ""
-            muscles += "• $label: $where$change."
+            val change = if (first || now == 0) "" else if (now < before) " (better than last time)" else if (now > before) " (worse than last time)" else ""
+            muscles += "• $label: " + (listOfNotNull(where?.let { it + change }) + tone).joinToString("; ") + "."
         }
         val pelvic = mutableListOf<String>()
         Cfg.EPAX.filter { it.tags != null }.forEach { r ->

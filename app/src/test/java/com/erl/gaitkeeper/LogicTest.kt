@@ -266,4 +266,17 @@ class LogicTest {
         val own = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
         assertTrue(own, own.contains("• Trot in a straight line: I noticed a high head carriage and a tendency to hold the back rigid."))
     }
+
+    @Test fun muscleToneInReports() {
+        val v = Visit(d = "x", s = mapOf(
+            "p_thoracic_L" to 2, "tn_p_thoracic_L" to 2, "tn_p_thoracic_R" to 1,
+            "tn_p_gluteal_L" to -1,
+        ))
+        val ctx = VisitContext(horse, emptyList(), Visit(), v)
+        val clin = Reports.clinical(ctx)
+        assertTrue(clin, clin.contains("- Tone: Bilateral caudal trapezius increased tone L>R (2/3, 1/3); Left gluteals reduced tone."))
+        val own = Reports.ownerSummary(ctx)
+        assertTrue(own, own.contains("• Withers: tender on the left; tight both sides."))
+        assertTrue(own, own.contains("• Hindquarters: low tone on the left."))
+    }
 }
