@@ -129,7 +129,7 @@ object Cfg {
         Joint("hip", "Hip", 119f, 78f), Joint("stifle", "Stifle", 144f, 115f),
         Joint("hock", "Hock", 136f, 161f), Joint("fetH", "Fetlock - hind", 172f, 202f),
         // level with lateral Tx-Lx flexion, same spacing in front and behind
-        Joint("thlift", "Thoracic lift", 214f, 46f), Joint("pelflex", "Pelvic flexion", 125f, 46f),
+        Joint("thlift", "Thoracic lift", 222f, 46f), Joint("pelflex", "Pelvic flexion", 125f, 46f),
     )
     /** ROM items graded once for the horse, not per side (shown on both maps, stored as key + "C"). */
     val RJ_MID = setOf("thlift", "pelflex")
