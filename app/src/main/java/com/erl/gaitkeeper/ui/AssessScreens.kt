@@ -459,7 +459,7 @@ private fun MuscleDialog(vm: AppViewModel, title: String, k: String, tags: List<
                     LabeledRow("Which muscles?") {
                         OutlinedTextField(
                             vm.cur.mn[k] ?: "", { vm.setMuscleNote(k, it) }, Modifier.fillMaxWidth(),
-                            placeholder = { Text("e.g. brachiocephalicus") }, singleLine = false, maxLines = 3,
+                            placeholder = { Text("How well do you remember myology?") }, singleLine = false, maxLines = 3,
                         )
                     }
                     Muted("Goes in the physio report only.")
