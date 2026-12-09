@@ -423,6 +423,55 @@ object Reports {
         return all
     }
 
+    /**
+     * One plain sentence for the top of the owner report: how the horse is doing overall, then the main
+     * area of stiffness (joints, back mobility) and of tenderness (muscles), e.g.
+     * "Bella is doing pretty well and has improved since last time, with some stiffness mainly in her left hock."
+     */
+    fun overallLine(ctx: VisitContext, name: String, pr: Pronouns): String {
+        val c = ctx.cur.s; val p = ctx.prev.s
+        fun v(m: Map<String, Int>, k: String) = m[k] ?: 0
+        fun sideWord(l: Int, r: Int) = when { l > 0 && r > 0 -> ""; l > 0 -> "left "; r > 0 -> "right "; else -> "" }
+        // muscles (tenderness) and spinal mobility / joints (stiffness)
+        val muscle = areaKeys().filter { it.first.startsWith("p_") && !it.first.startsWith("p_e_") }
+        val spine = areaKeys().filter { it.first.startsWith("p_e_") }
+        data class Top(val score: Int, val what: String)
+        fun topArea(keys: List<Triple<String, String, String>>, m: Map<String, Int>): Top? =
+            keys.groupBy { it.second }.map { (area, ks) ->
+                val l = ks.filter { it.third == "L" }.maxOfOrNull { v(m, it.first) } ?: 0
+                val r = ks.filter { it.third == "R" }.maxOfOrNull { v(m, it.first) } ?: 0
+                val cc = ks.filter { it.third == "C" }.maxOfOrNull { v(m, it.first) } ?: 0
+                Top(maxOf(l, r, cc), if (cc > 0) area else sideWord(l, r) + area)
+            }.filter { it.score > 0 }.maxByOrNull { it.score }
+        val joints = Cfg.JOINTS.map { j ->
+            val l = v(c, j.key + "L"); val r = v(c, j.key + "R")
+            Top(maxOf(l, r), sideWord(l, r) + (JOINT_NAME[j.key] ?: j.label.lowercase()))
+        } + listOf("thliftC" to "back lift", "pelflexC" to "pelvic flexion").map { (k, n) -> Top(v(c, k), n) }
+        val stiff = (joints + listOfNotNull(topArea(spine, c))).filter { it.score > 0 }.maxByOrNull { it.score }
+        val sore = topArea(muscle, c)
+        val gaitKeys = listOf("walk", "trotS", "lungeL", "lungeR")
+        val gaitMax = gaitKeys.maxOf { v(c, it) }
+
+        fun total(m: Map<String, Int>) = areaKeys().sumOf { v(m, it.first) } + gaitKeys.sumOf { v(m, it) } +
+            Cfg.JOINTS.sumOf { v(m, it.key + "L") + v(m, it.key + "R") } + v(m, "thliftC") + v(m, "pelflexC")
+        val change = if (ctx.isFirst) 0 else total(c).compareTo(total(p))
+        val worst = maxOf(stiff?.score ?: 0, sore?.score ?: 0, when { gaitMax >= 5 -> 3; gaitMax >= 3 -> 2; gaitMax >= 1 -> 1; else -> 0 })
+        val verb = pr.v("is", "are"); val has = pr.v("has", "have")
+        val how = when {
+            worst == 0 -> return "$name $verb looking really well today, with nothing of concern found."
+            change < 0 -> "$name $verb doing pretty well and $has improved since last time"
+            worst <= 1 -> "$name $verb doing pretty well today"
+            worst == 2 && change <= 0 -> "$name $verb doing okay today"
+            change > 0 -> "$name $has a little more going on than last time"
+            else -> "$name $has a few areas that need some attention today"
+        }
+        val parts = listOfNotNull(
+            stiff?.let { "some stiffness mainly in ${pr.poss} ${it.what}" },
+            sore?.let { "some tenderness mainly around ${pr.poss} ${it.what}" },
+        )
+        return how + (if (parts.isEmpty()) "" else ", with " + parts.joinToString(" and ")) + "."
+    }
+
     /** Owner wording for a gait grade: 1–2 stiffness, 3–4 lameness, 5 overt lameness. */
     fun gaitTerm(g: Int) = when { g >= 5 -> "overt lameness"; g >= 3 -> "lameness"; g == 2 -> "stiffness"; g == 1 -> "mild asymmetry"; else -> "" }
 
@@ -463,6 +512,7 @@ object Reports {
             "Hi ${ownerFirst ?: "there"},",
             ("Thanks for having me out to see $name today (${cur.d}). Here’s a quick catch-up on how ${pr.subj} got on. $lead").trim(),
         )
+        out += "In short: " + overallLine(ctx, name, pr)
 
         // ---- movement bullets
         val gait = mutableListOf<String>()

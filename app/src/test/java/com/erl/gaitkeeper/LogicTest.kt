@@ -337,4 +337,15 @@ class LogicTest {
         assertTrue(Reports.clinical(ctx).contains("- Pelvic flexion reduced 3/3."))
         assertTrue(Reports.ownerSummary(ctx).contains("• Pelvic flexion: reduced flexion."))
     }
+
+    @Test fun ownerOverallLine() {
+        val v = Visit(d = "x", s = mapOf("hockL" to 2, "p_thoracic_L" to 1, "p_thoracic_R" to 1))
+        val o = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
+        assertTrue(o, o.contains("In short: Star is doing okay today, with some stiffness mainly in her left hock and some tenderness mainly around her withers."))
+        val clear = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), Visit(d = "x")))
+        assertTrue(clear, clear.contains("In short: Star is looking really well today, with nothing of concern found."))
+        val prev = Visit(d = "a", s = mapOf("hockL" to 3))
+        val better = Reports.ownerSummary(VisitContext(horse, listOf(prev), prev, Visit(d = "b", s = mapOf("hockL" to 1))))
+        assertTrue(better, better.contains("In short: Star is doing pretty well and has improved since last time, with some stiffness mainly in her left hock."))
+    }
 }
