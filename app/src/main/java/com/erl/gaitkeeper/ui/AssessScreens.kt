@@ -82,9 +82,10 @@ fun GaitScreen(vm: AppViewModel) {
     ) {
         AnimatedVisibility(guide, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { GradeList() }
     }
-    // rows that are already sound with nothing ticked start folded, so the page opens on what needs attention
+    // Start folded unless last visit noted lameness or a finding on that row; a new patient opens on walk only.
+    val first = vm.saved.isEmpty()
     Cfg.GR.forEach { g ->
-        val isFolded = folded[g.key] ?: (gaitSummary(vm.cur, g.key) == "Sound")
+        val isFolded = folded[g.key] ?: if (first) g.key != "walk" else !gaitNoted(vm.prev, g.key)
         GaitRowCard(vm, g, isFolded) { folded[g.key] = it }
     }
 }
@@ -105,6 +106,11 @@ private fun gaitSummary(cur: com.erl.gaitkeeper.data.Visit, key: String): String
         if (extra > 0) "+$extra more limb${if (extra > 1) "s" else ""}" else null,
     ).joinToString(" · ")
 }
+
+/** True when [v] recorded lameness (grade 1–5), a leg or any finding on this gait row. */
+private fun gaitNoted(v: com.erl.gaitkeeper.data.Visit, key: String): Boolean =
+    (v.s[key] ?: 0) > 0 || v.t.any { (k, on) -> on && k.startsWith("$key|") } ||
+        v.x[key].orEmpty().any { e -> e.l.isNotEmpty() || (e.s ?: 0) > 0 || e.f.any { it.value } }
 
 private fun gaitFindingsAll(key: String) = (Cfg.GR.first { it.key == key }.obs ?: Cfg.OBS) + listOf("dishing", "hock wobble")
 
