@@ -63,12 +63,12 @@ class LogicTest {
         assertEquals("Newer", m2.first { it.id == "p1" }.name)
     }
 
-    @Test fun carryForwardCopiesEverything() {
+    @Test fun carryForwardCopiesAllButTreatments() {
         val last = Visit(d = "1 Dec", iso = "x", s = mapOf("trotS" to 3), t = mapOf("trotS|LF" to true),
             x = mapOf("trotS" to listOf(Extra("RH", 2))), m = listOf("Laser"), n = "notes", cn = "conf", pc = mapOf("lungeL" to "walk"))
         val v = carryForward(last, "8 Dec")
         assertEquals(3, v.s["trotS"]); assertTrue(v.on("trotS|LF")); assertEquals("walk", v.pc["lungeL"])
-        assertEquals(last.m, v.m); assertEquals("notes", v.n); assertEquals("conf", v.cn); assertEquals(last.x, v.x)
+        assertTrue(v.m.isEmpty()); assertEquals("", v.n); assertEquals("conf", v.cn); assertEquals(last.x, v.x)
         assertNull(v.iso); assertEquals("8 Dec", v.d)
     }
 

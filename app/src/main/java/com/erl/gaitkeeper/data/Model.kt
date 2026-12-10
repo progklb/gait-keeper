@@ -97,14 +97,14 @@ fun recheckLabel(iso: String): String = try {
 
 /**
  * Carry-forward rule: a new visit starts as a full copy of the last saved one (scores, findings,
- * extra limbs, notes, treatments and plan). Only the re-check date starts empty, as the old one has usually passed.
+ * extra limbs, notes and plan). Treatments, treatment notes and the re-check date start empty.
  */
 fun carryForward(last: Visit?, today: String): Visit =
     last?.let { l ->
         // drop old ventral-map scores (and their tone) that can no longer be seen or edited
         val gone = Cfg.RETIRED_VENTRAL.flatMap { listOf(it, "tn_$it") }.toSet()
         l.copy(s = l.s - gone, t = l.t.filterKeys { it.substringBefore("|") !in gone })
-    }?.copy(iso = null, d = today, rc = "") ?: Visit(d = today)
+    }?.copy(iso = null, d = today, rc = "", m = emptyList(), n = "") ?: Visit(d = today)
 
 // ---------------------------------------------------------------- JSON (prototype-compatible)
 

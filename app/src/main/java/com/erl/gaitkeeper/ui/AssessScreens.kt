@@ -778,10 +778,6 @@ fun WasNote(was: Int, now: Int, modifier: Modifier = Modifier) {
 @Composable
 fun TreatmentScreen(vm: AppViewModel) {
     val cur = vm.cur
-    // carried-over treatments go in the reports as done at this visit, so say where they came from until something here is changed
-    if (vm.editIndex == null && vm.saved.isNotEmpty() && com.erl.gaitkeeper.Tab.TX !in vm.touched && (cur.m.isNotEmpty() || cur.n.isNotBlank() || cur.pl.isNotEmpty())) {
-        NoteBanner("Copied from the last visit. Untick anything you didn’t do this time.")
-    }
     SectionCard("Treatment today", "Tick every modality used this visit.") {
         ChipFlow(Cfg.MODS, { it in cur.m }, { vm.toggleModality(it) })
         Spacer(Modifier.height(14.dp))
