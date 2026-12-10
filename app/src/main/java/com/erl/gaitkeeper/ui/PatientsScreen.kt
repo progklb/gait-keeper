@@ -204,10 +204,10 @@ private fun PatientRow(vm: AppViewModel, p: Patient, onEdit: () -> Unit) {
             // a visit already saved today is most likely being added to, so that comes first
             val last = p.visits.lastOrNull()
             val savedToday = last != null && visitDay(last) == java.time.LocalDate.now()
-            if (savedToday) Button({ vm.editLastVisit(p.id) }) { Text("Add to today’s visit") }
+            if (savedToday) Button({ vm.editLastVisit(p.id) }) { Text("Edit recent visit (${last!!.d})") }
             if (savedToday) OutlinedButton({ vm.openPatient(p.id) }) { Text("New visit") }
             else Button({ vm.openPatient(p.id) }) { Text("New visit") }
-            if (last != null && !savedToday) OutlinedButton({ vm.editLastVisit(p.id) }) { Text("Edit last visit (${last.d})") }
+            if (last != null && !savedToday) OutlinedButton({ vm.editLastVisit(p.id) }) { Text("Edit recent visit (${last.d})") }
             OutlinedButton(onEdit) { Text("Edit details") }
             AnimatedContent(confirming, transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(150)) }, label = "del") { c ->
                 if (c) Button({ vm.requestDelete(p.id) }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("Tap again to delete") }
