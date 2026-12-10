@@ -222,7 +222,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         tab = Tab.GAIT
     }
 
-    /** Carry-forward: copy the last visit's scores and findings; modalities, notes and extra limbs start empty. */
+    /** Carry-forward: start from a full copy of the last visit; only the re-check date starts empty. */
     private fun startVisit() {
         val last = saved.lastOrNull()
         prev = last ?: Visit()

@@ -778,6 +778,10 @@ fun WasNote(was: Int, now: Int, modifier: Modifier = Modifier) {
 @Composable
 fun TreatmentScreen(vm: AppViewModel) {
     val cur = vm.cur
+    // carried-over treatments go in the reports as done at this visit, so say where they came from until something here is changed
+    if (vm.editIndex == null && vm.saved.isNotEmpty() && com.erl.gaitkeeper.Tab.TX !in vm.touched && (cur.m.isNotEmpty() || cur.n.isNotBlank() || cur.pl.isNotEmpty())) {
+        NoteBanner("Copied from the last visit. Untick anything you didn’t do this time.")
+    }
     SectionCard("Treatment today", "Tick every modality used this visit.") {
         ChipFlow(Cfg.MODS, { it in cur.m }, { vm.toggleModality(it) })
         Spacer(Modifier.height(14.dp))
@@ -810,7 +814,8 @@ private fun PlanCard(vm: AppViewModel) {
             }
             Muted("Tap an item to remove it from your list. Past reports are not affected.", Modifier.padding(top = 6.dp))
         } else {
-            ChipFlow(vm.planLibrary, { it in cur.pl }, { vm.togglePlan(it) })
+            // carried-over items since removed from the list still show, so they can be unticked
+            ChipFlow(vm.planLibrary + (cur.pl - vm.planLibrary.toSet()), { it in cur.pl }, { vm.togglePlan(it) })
             cur.pl.filter { it !in PlanStore.NO_DOSE }.forEach { item -> PlanDose(vm, item) }
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
