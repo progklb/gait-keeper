@@ -62,7 +62,7 @@ object Cfg {
         Region("hamstringD", "Distal hamstrings", 128f, 114f),
         // underside muscles (were on the ventral map); h_add keeps its old key so earlier scores carry over
         Region("h_pecD", "Descending pectorals", 292f, 116f), Region("h_pecA", "Ascending pectorals", 236f, 120f),
-        Region("h_abd", "Abdominals", 185f, 81f), Region("h_add", "Adductors", 98f, 113f),
+        Region("h_abd", "Abdominals", 185f, 81f), Region("h_add", "Adductors", 98f, 120f),
     )
 
     /** Lateral regions that get a free-text box for naming the exact muscles (physio report only). */
