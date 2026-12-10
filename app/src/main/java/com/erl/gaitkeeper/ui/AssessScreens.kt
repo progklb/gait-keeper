@@ -81,6 +81,13 @@ fun GaitScreen(vm: AppViewModel) {
     var guide by remember { mutableStateOf(false) }
     // which cards are folded, reset for each patient / visit
     val folded = remember(vm.session) { mutableStateMapOf<String, Boolean>() }
+    SectionCard("Recent updates", "Anything that has happened since the last visit. Goes in the physio report only.") {
+        OutlinedTextField(
+            vm.cur.ru, { vm.setRecentUpdates(it) }, Modifier.fillMaxWidth(), minLines = 2,
+            placeholder = { Text("e.g. slipped at a show, bitten by another horse") },
+        )
+        if (vm.prev.ru.isNotBlank()) Muted("Last visit (${vm.prev.d}): ${vm.prev.ru.trim()}", Modifier.padding(top = 8.dp))
+    }
     SectionCard(
         "Gait – AAEP lameness 0–5",
         "For each way of going: pick the leg, grade it, then tick what you see. Tap a heading to fold or open it.",

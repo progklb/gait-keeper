@@ -35,6 +35,8 @@ data class Visit(
     val ps: Map<String, String> = emptyMap(),
     /** Muscle notes per palpation key, e.g. "p_lneck_L" to "brachiocephalicus". Physio report only. */
     val mn: Map<String, String> = emptyMap(),
+    /** Recent updates: what has happened to the horse since the last visit. Physio report only. */
+    val ru: String = "",
 ) {
     /** A plan item with its dose, e.g. "Hand walk: 10 min, daily". */
     fun planLine(item: String): String {
@@ -97,14 +99,14 @@ fun recheckLabel(iso: String): String = try {
 
 /**
  * Carry-forward rule: a new visit starts as a full copy of the last saved one (scores, findings,
- * extra limbs, notes and plan). Treatments, treatment notes and the re-check date start empty.
+ * extra limbs, notes and plan). Treatments, treatment notes, recent updates and the re-check date start empty.
  */
 fun carryForward(last: Visit?, today: String): Visit =
     last?.let { l ->
         // drop old ventral-map scores (and their tone) that can no longer be seen or edited
         val gone = Cfg.RETIRED_VENTRAL.flatMap { listOf(it, "tn_$it") }.toSet()
         l.copy(s = l.s - gone, t = l.t.filterKeys { it.substringBefore("|") !in gone })
-    }?.copy(iso = null, d = today, rc = "", m = emptyList(), n = "") ?: Visit(d = today)
+    }?.copy(iso = null, d = today, rc = "", m = emptyList(), n = "", ru = "") ?: Visit(d = today)
 
 // ---------------------------------------------------------------- JSON (prototype-compatible)
 
@@ -145,6 +147,7 @@ object Json {
         if (v.po.isNotEmpty()) put("po", JSONObject(v.po))
         if (v.pr.isNotEmpty()) put("pr", JSONObject(v.pr))
         if (v.ps.isNotEmpty()) put("ps", JSONObject(v.ps))
+        if (v.ru.isNotBlank()) put("ru", v.ru)
         if (v.mn.isNotEmpty()) put("mn", JSONObject(v.mn))
     }
 
@@ -188,6 +191,7 @@ object Json {
             rc = o.optString("rc", ""),
             pt = strMap(o.optJSONObject("pt")), po = strMap(o.optJSONObject("po")),
             pr = strMap(o.optJSONObject("pr")), ps = strMap(o.optJSONObject("ps")),
+            ru = o.optString("ru", ""),
             mn = strMap(o.optJSONObject("mn")),
         )
     }

@@ -367,4 +367,15 @@ class LogicTest {
         assertTrue(r, r.contains("to see Star on 8 Dec."))
         assertFalse(r, r.contains("today"))
     }
+
+    @Test fun recentUpdatesPhysioOnlyAndStartBlank() {
+        val v = Visit(d = "x", ru = "Slipped at a show", s = mapOf("trotS" to 0))
+        val ctx = VisitContext(horse, emptyList(), Visit(), v)
+        val c = Reports.clinical(ctx)
+        assertTrue(c, c.contains("\n\nRECENT UPDATES\nSlipped at a show\n\nKEY FINDINGS"))
+        assertFalse(Reports.ownerSummary(ctx).contains("Slipped"))
+        assertEquals("Slipped at a show", Json.visitFromJson(Json.visitToJson(v)).ru)
+        assertEquals("", carryForward(v, "y").ru)
+        assertFalse(Reports.clinical(VisitContext(horse, emptyList(), Visit(), Visit(d = "x"))).contains("RECENT UPDATES"))
+    }
 }

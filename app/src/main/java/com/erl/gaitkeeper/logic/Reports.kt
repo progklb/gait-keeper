@@ -220,6 +220,7 @@ object Reports {
         val tendons = tendonF().filter { it.second >= 1 }.map { it.first.substringBefore(" [") }
         if (tendons.isNotEmpty()) key += "- Tendon/ligament: ${tendons.joinToString("; ")}."
         out += ""
+        if (cur.ru.isNotBlank()) out += "RECENT UPDATES\n" + cur.ru.trim() + "\n"
         out += "KEY FINDINGS"
         out += if (key.isEmpty()) listOf("- No significant findings.") else key
 

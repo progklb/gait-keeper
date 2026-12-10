@@ -332,6 +332,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleModality(m: String) = edit { v -> v.copy(m = if (m in v.m) v.m - m else v.m + m) }
     fun setTreatmentNotes(t: String) = edit { it.copy(n = t) }
+    /** Not through edit(): the box is on the Gait page but doesn't mean gait has been assessed. */
+    fun setRecentUpdates(t: String) { cur = cur.copy(ru = t); revision++ }
     fun setConfNotes(t: String) = edit { it.copy(cn = t) }
     fun setMuscleNote(key: String, t: String) = edit { v -> v.copy(mn = if (t.isBlank()) v.mn - key else v.mn + (key to t)) }
 
