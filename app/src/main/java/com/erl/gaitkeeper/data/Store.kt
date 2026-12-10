@@ -84,11 +84,11 @@ class PlanStore(context: Context) {
         val NO_DOSE = setOf("Check saddle fit", "Farrier review", "Vet check advised")
 
         /** Items that only take "How long", with their own quick picks. */
-        val LONG_ONLY = mapOf("Rest" to listOf("1 day", "3 days", "1 week"))
+        val LONG_ONLY = mapOf("Rest" to listOf("1 day", "3 days", "1 week"), "Reduce workload" to listOf("3 days", "1 week", "2 weeks"))
 
         val DEFAULTS = listOf(
             "Hand walk", "Carrot stretches", "Raised walk poles", "Tummy lift", "Shoulder circles", "Hind leg circles", "In-hand hill work",
-            "Long line", "Light hacking only", "Rest",
+            "Long line", "Light hacking only", "Reduce workload", "Rest",
             "Return to normal work", "Cold hose", "Check saddle fit", "Farrier review", "Vet check advised",
         )
     }
