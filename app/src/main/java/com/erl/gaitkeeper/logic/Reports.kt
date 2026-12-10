@@ -617,19 +617,17 @@ object Reports {
         mapOf("thliftC" to "Back lift", "pelflexC" to "Pelvic flexion").forEach { (k, name) ->
             v(k).let { g -> if (g > 0) joints += "• $name: ${romWord(g)}." }
         }
-        out += "Palpation assessment:\n" + (muscles + joints).joinToString("\n")
-
-        // ---- neck and tendons stay conversational
-        val jn = mutableListOf<String>()
+        // neck bend, only when one side reaches further than the other
         val cvL = c["cervL"] ?: 0
         val cvR = c["cervR"] ?: 0
         if (cvL != 0 && cvR != 0 && cvL != cvR) {
-            val more = if (cvL > cvR) "left" else "right"
             val less = if (cvL > cvR) "right" else "left"
-            jn += "${pr.subjCap} ${pr.v("bends", "bend")} ${pr.poss} neck further to the $more than the $less, which is one of the things we’re working on together."
+            val more = if (cvL > cvR) "left" else "right"
+            joints += "• Neck bend: struggles more to the $less than the $more."
         }
-        if (jn.isNotEmpty()) out += jn.joinToString(" ")
+        out += "Palpation assessment:\n" + (muscles + joints).joinToString("\n")
 
+        // ---- tendons stay conversational
         val tend = Cfg.LIMBS.flatMap { l -> Cfg.TS.map { s -> "p_t_${l.key}_${s.key}" to "${l.label.lowercase()} ${s.short}" } }
         val tn = tend.filter { v(it.first) >= 1 }
         val tb = tend.filter { v(it.first) >= 2 }

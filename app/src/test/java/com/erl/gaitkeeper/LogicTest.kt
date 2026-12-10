@@ -380,4 +380,12 @@ class LogicTest {
         assertEquals("", carryForward(v, "y").ru)
         assertFalse(Reports.clinical(VisitContext(horse, emptyList(), Visit(), Visit(d = "x"))).contains("RECENT UPDATES"))
     }
+
+    @Test fun neckBendIsAPalpationBullet() {
+        fun own(l: Int, r: Int) = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), Visit(d = "x", s = mapOf("cervL" to l, "cervR" to r, "hockL" to 1))))
+        val a = own(3, 1)
+        assertTrue(a, a.contains("Hock: stiffness on the left.\n• Neck bend: struggles more to the right than the left.\n\n"))
+        assertTrue(own(1, 2).contains("• Neck bend: struggles more to the left than the right."))
+        assertFalse(own(2, 2).contains("Neck bend"))
+    }
 }
