@@ -348,4 +348,23 @@ class LogicTest {
         val better = Reports.ownerSummary(VisitContext(horse, listOf(prev), prev, Visit(d = "b", s = mapOf("hockL" to 1))))
         assertTrue(better, better.contains("In short: Star is doing pretty well and has improved since last time, with some stiffness mainly in her left hock."))
     }
+
+    @Test fun lateVisitGoesInDateOrder() {
+        val day = { n: Int -> java.time.LocalDate.of(2026, 12, n) }
+        val visits = listOf(1, 5, 9).map { Visit(d = "$it Dec", iso = com.erl.gaitkeeper.data.isoFor(day(it))) }
+        assertEquals(day(5), com.erl.gaitkeeper.data.visitDay(visits[1]))
+        assertEquals(2, com.erl.gaitkeeper.data.visitSlot(visits, day(7)))
+        assertEquals(2, com.erl.gaitkeeper.data.visitSlot(visits, day(5)))
+        assertEquals(3, com.erl.gaitkeeper.data.visitSlot(visits, day(10)))
+        assertEquals(0, com.erl.gaitkeeper.data.visitSlot(visits, java.time.LocalDate.of(2026, 11, 30)))
+        // an undated old visit keeps its place
+        assertEquals(1, com.erl.gaitkeeper.data.visitSlot(listOf(Visit(d = "9 Dec")), day(1)))
+    }
+
+    @Test fun lateVisitReportGivesDateNotToday() {
+        val p = Patient(id = "p", name = "Star", sex = "mare")
+        val r = Reports.ownerSummary(com.erl.gaitkeeper.logic.VisitContext(p, emptyList(), Visit(), Visit(d = "8 Dec"), late = true))
+        assertTrue(r, r.contains("to see Star on 8 Dec."))
+        assertFalse(r, r.contains("today"))
+    }
 }

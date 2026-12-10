@@ -80,7 +80,7 @@ private val LIMB_NAMES = mapOf("LF" to "Left fore", "RF" to "Right fore", "LH" t
 fun GaitScreen(vm: AppViewModel) {
     var guide by remember { mutableStateOf(false) }
     // which cards are folded, reset for each patient / visit
-    val folded = remember(vm.patient?.id, vm.cur.d) { mutableStateMapOf<String, Boolean>() }
+    val folded = remember(vm.session) { mutableStateMapOf<String, Boolean>() }
     SectionCard(
         "Gait – AAEP lameness 0–5",
         "For each way of going: pick the leg, grade it, then tick what you see. Tap a heading to fold or open it.",
@@ -89,9 +89,11 @@ fun GaitScreen(vm: AppViewModel) {
         AnimatedVisibility(guide, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { GradeList() }
     }
     // Start folded unless last visit noted lameness or a finding on that row; a new patient opens on walk only.
-    val first = vm.saved.isEmpty()
+    // Reopening a saved visit opens the rows recorded on that visit.
+    val start = remember(vm.session) { if (vm.editIndex != null) vm.cur else vm.prev }
+    val first = vm.saved.isEmpty() && vm.editIndex == null
     Cfg.GR.forEach { g ->
-        val isFolded = folded[g.key] ?: if (first) g.key != "walk" else !gaitNoted(vm.prev, g.key)
+        val isFolded = folded[g.key] ?: if (first) g.key != "walk" else !gaitNoted(start, g.key)
         GaitRowCard(vm, g, isFolded) { folded[g.key] = it }
     }
 }
@@ -821,7 +823,7 @@ private fun PlanCard(vm: AppViewModel) {
         Spacer(Modifier.height(14.dp))
         Text("Re-check in", style = MaterialTheme.typography.labelLarge)
         val weeksNow = cur.rc.takeIf { it.isNotBlank() }?.let {
-            runCatching { java.time.temporal.ChronoUnit.WEEKS.between(java.time.LocalDate.now(), java.time.LocalDate.parse(it)).toInt() }.getOrNull()
+            runCatching { java.time.temporal.ChronoUnit.WEEKS.between(vm.visitDate, java.time.LocalDate.parse(it)).toInt() }.getOrNull()
         }
         FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(1, 2, 3, 4, 6, 8).forEach { w ->

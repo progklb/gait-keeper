@@ -48,7 +48,7 @@ fun TrendsScreen(vm: AppViewModel) {
     val mod = vm.trendModality
     NoteBanner(
         if (vm.saved.isEmpty()) "Only today's entries so far. Trends fill in as you save visits for this horse."
-        else "${vm.saved.size} saved visit${if (vm.saved.size == 1) "" else "s"} plus today's live entries. Change a score on another tab and come back.",
+        else "${vm.saved.size} saved visit${if (vm.saved.size == 1) "" else "s"} plus the visit you have open. Change a score on another tab and come back.",
     )
     SectionCard("Treatment modality", "Pick a modality to mark the visits where it was used on every chart.") {
         ChipFlow(listOf("None") + Cfg.MODS, { (if (it == "None") "" else it) == mod }, {

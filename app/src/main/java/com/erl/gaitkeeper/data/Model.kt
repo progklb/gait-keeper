@@ -74,6 +74,22 @@ data class Patient(
 fun todayShort(date: LocalDate = LocalDate.now()): String =
     date.format(DateTimeFormatter.ofPattern("d MMM", Locale.UK)).replace("Sept", "Sep")
 
+/** The calendar day of a visit, from its saved time. Null when there is none (unsaved, or very old data). */
+fun visitDay(v: Visit): LocalDate? =
+    v.iso?.let { runCatching { java.time.Instant.parse(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.getOrNull() }
+
+/** The saved time for a visit on [day]: right now if that is today, else midday on that day. */
+fun isoFor(day: LocalDate): String =
+    if (day == LocalDate.now()) java.time.Instant.now().toString()
+    else day.atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toString()
+
+/** Where a visit on [day] belongs in date order: after everything on or before that day. */
+fun visitSlot(visits: List<Visit>, day: LocalDate): Int {
+    var i = visits.size
+    while (i > 0 && visitDay(visits[i - 1])?.isAfter(day) == true) i--
+    return i
+}
+
 /** A re-check date (yyyy-MM-dd) written for people, e.g. "Tue 12 Jan". Blank if unreadable. */
 fun recheckLabel(iso: String): String = try {
     LocalDate.parse(iso).format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)).replace("Sept", "Sep")

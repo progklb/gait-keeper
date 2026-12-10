@@ -13,7 +13,10 @@ data class VisitContext(
     val saved: List<Visit>,
     val prev: Visit,
     val cur: Visit,
+    /** The visit was on an earlier day, so reports give its date instead of saying "today". */
+    val late: Boolean = false,
 ) {
+    val today get() = if (late) "" else " today"
     val isFirst get() = saved.isEmpty()
 }
 
@@ -458,12 +461,12 @@ object Reports {
         val worst = maxOf(stiff?.score ?: 0, sore?.score ?: 0, when { gaitMax >= 5 -> 3; gaitMax >= 3 -> 2; gaitMax >= 1 -> 1; else -> 0 })
         val verb = pr.v("is", "are"); val has = pr.v("has", "have")
         val how = when {
-            worst == 0 -> return "$name $verb looking really well today, with nothing of concern found."
+            worst == 0 -> return "$name $verb looking really well${ctx.today}, with nothing of concern found."
             change < 0 -> "$name $verb doing pretty well and $has improved since last time"
-            worst <= 1 -> "$name $verb doing pretty well today"
-            worst == 2 && change <= 0 -> "$name $verb doing okay today"
+            worst <= 1 -> "$name $verb doing pretty well${ctx.today}"
+            worst == 2 && change <= 0 -> "$name $verb doing okay${ctx.today}"
             change > 0 -> "$name $has a little more going on than last time"
-            else -> "$name $has a few areas that need some attention today"
+            else -> "$name $has a few areas that need some attention${ctx.today}"
         }
         val parts = listOfNotNull(
             stiff?.let { "some stiffness mainly in ${pr.poss} ${it.what}" },
@@ -510,7 +513,7 @@ object Reports {
         }
         val out = mutableListOf(
             "Hi ${ownerFirst ?: "there"},",
-            ("Thanks for having me out to see $name today (${cur.d}). Here’s a quick catch-up on how ${pr.subj} got on. $lead").trim(),
+            ("Thanks for having me out to see $name ${if (ctx.late) "on ${cur.d}" else "today (${cur.d})"}. Here’s a quick catch-up on how ${pr.subj} got on. $lead").trim(),
         )
         out += "In short: " + overallLine(ctx, name, pr)
 
@@ -591,7 +594,7 @@ object Reports {
             }
         }
         if (pelvic.isNotEmpty()) muscles += "• Pelvis: I noted the ${oxford(pelvic)}."
-        if (muscles.isEmpty()) muscles += "• No muscle tenderness today, which is lovely to see."
+        if (muscles.isEmpty()) muscles += "• No muscle tenderness${ctx.today}, which is lovely to see."
         if (settled.isNotEmpty()) muscles += "• Settled since last time: ${oxford(settled)}."
 
         // ---- joints: 1–2 stiffness, 3 reduced flexion, grouped by joint with sides
@@ -632,7 +635,7 @@ object Reports {
 
         if (cur.m.isNotEmpty()) {
             val mm = cur.m.map { MF[it] ?: it }
-            out += "For treatment today I used ${if (mm.size > 1) mm.dropLast(1).joinToString(", ") + " and " + mm.last() else mm[0]}."
+            out += "For treatment${ctx.today} I used ${if (mm.size > 1) mm.dropLast(1).joinToString(", ") + " and " + mm.last() else mm[0]}."
         }
 
         val rcl = recheckLabel(cur.rc)

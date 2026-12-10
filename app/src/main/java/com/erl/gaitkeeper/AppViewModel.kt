@@ -25,7 +25,11 @@ import com.erl.gaitkeeper.logic.VisitContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.Instant
+import com.erl.gaitkeeper.data.isoFor
+import com.erl.gaitkeeper.data.visitDay
+import com.erl.gaitkeeper.data.visitSlot
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 enum class Tab(val label: String) {
     PATIENTS("Patients"), GAIT("Gait"), CONF("Conformation"), PALP("Palpation"),
@@ -70,6 +74,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var prev by mutableStateOf(Visit()); private set
     var cur by mutableStateOf(Visit()); private set
 
+    /** The day the open visit happened. Today unless changed, e.g. when logging a visit a day or two late. */
+    var visitDate by mutableStateOf<LocalDate>(LocalDate.now()); private set
+
+    /** Which saved visit is being edited (its place in the patient's list), or null for a new visit. */
+    var editIndex by mutableStateOf<Int?>(null); private set
+
+    /** Goes up each time a visit is opened, so screens can reset. */
+    var session by mutableIntStateOf(0); private set
+
+    /** Saved visits on the open patient, whichever one is being edited. */
+    val visitCount get() = patient?.visits?.size ?: 0
+
     var tab by mutableStateOf(Tab.PATIENTS)
 
     /** Assessment tabs changed during today's visit, shown with a tick in the navigation. */
@@ -104,7 +120,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun trend(vararg keys: String): Trend = if (saved.isEmpty()) Trend.NONE
         else Trend.of(keys.map { badness(it, cur.s[it] ?: 0) - badness(it, prev.s[it] ?: 0) })
 
-    val ctx get() = VisitContext(patient, saved, prev, cur)
+    val ctx get() = VisitContext(patient, saved, prev, cur, late = visitDate != LocalDate.now())
     val allVisits get() = saved + cur
 
     init {
@@ -137,6 +153,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         patient = p
         saved = emptyList()
         prev = Visit()
+        visitDate = LocalDate.now()
+        editIndex = null
+        session++
         cur = Visit(d = todayShort())
         touched = emptySet()
         message = ""
@@ -160,6 +179,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         open(p)
     }
 
+    /** Reopen the latest saved visit to add or change something; saving updates it instead of adding a visit. */
+    fun editLastVisit(id: String) {
+        val p = patients.firstOrNull { it.id == id } ?: return
+        val i = p.visits.lastIndex
+        if (i < 0) return
+        open(p)
+        val v = p.visits[i]
+        editIndex = i
+        saved = p.visits.take(i)
+        prev = saved.lastOrNull() ?: Visit()
+        cur = v
+        visitDate = visitDay(v) ?: LocalDate.now()
+        revision++
+    }
+
+    /** Change the day of the open visit. Never in the future; a re-check date moves with it. */
+    fun changeVisitDate(day: LocalDate) {
+        if (patient == null || day == visitDate || day.isAfter(LocalDate.now())) return
+        val shift = ChronoUnit.DAYS.between(visitDate, day)
+        val rc = runCatching { LocalDate.parse(cur.rc).plusDays(shift).toString() }.getOrDefault(cur.rc)
+        visitDate = day
+        cur = cur.copy(d = todayShort(day), rc = rc, iso = if (editIndex != null) isoFor(day) else null)
+        // compare with the visits before this day
+        val others = otherVisits()
+        saved = others.take(visitSlot(others, day))
+        prev = saved.lastOrNull() ?: Visit()
+        revision++
+    }
+
+    private fun otherVisits(): List<Visit> =
+        patient?.visits.orEmpty().filterIndexed { i, _ -> i != editIndex }
+
     fun openDemo() = open(Demo.patient)
 
     private fun open(p: Patient) {
@@ -175,6 +226,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun startVisit() {
         val last = saved.lastOrNull()
         prev = last ?: Visit()
+        visitDate = LocalDate.now()
+        editIndex = null
+        session++
         cur = carryForward(last, todayShort())
         touched = emptySet()
         revision++
@@ -182,6 +236,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closePatient() {
         patient = null
+        editIndex = null
         saved = emptyList()
         prev = Visit()
         cur = Visit()
@@ -198,14 +253,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveVisit() {
         val p = patient ?: return
-        val v = cur.copy(iso = Instant.now().toString())
+        val editing = editIndex
+        val v = if (editing != null) cur else cur.copy(iso = isoFor(visitDate))
         if (p.demo) {
             message = "Demo visit not stored. The form is reset for the next patient."
         } else {
-            val updated = p.copy(visits = p.visits + v, upd = System.currentTimeMillis())
+            // same date: back in its own place; otherwise slotted in by date
+            val visits = if (editing != null && visitDay(p.visits[editing]) == visitDay(v)) p.visits.toMutableList().also { it[editing] = v }
+                else otherVisits().toMutableList().also { it.add(visitSlot(it, visitDate), v) }
+            val updated = p.copy(visits = visits, upd = System.currentTimeMillis())
             persist(patients.map { if (it.id == p.id) updated else it }.let { l -> if (l.any { it.id == p.id }) l else l + updated })
-            message = "Saved ${p.name} (visit ${updated.visits.size}). The form is ready for the next patient."
-            celebration = Celebrations.pick(p)
+            message = if (editing != null) "Updated ${p.name}’s visit of ${v.d}. Still ${visits.size} visit${if (visits.size == 1) "" else "s"}."
+                else "Saved ${p.name}’s visit of ${v.d} (${visits.size} visit${if (visits.size == 1) "" else "s"}). The form is ready for the next patient."
+            if (editing == null) celebration = Celebrations.pick(p)
             if (backupOverdue) message += " Don’t forget to export a backup (Patients page)."
         }
         closePatient()
@@ -299,9 +359,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         planStore.markRemoved(item)
     }
 
-    /** Re-check in [weeks] weeks from today; 0 clears it. */
+    /** Re-check in [weeks] weeks from the visit; 0 clears it. */
     fun setRecheckWeeks(weeks: Int) = edit { v ->
-        v.copy(rc = if (weeks <= 0) "" else java.time.LocalDate.now().plusWeeks(weeks.toLong()).toString())
+        v.copy(rc = if (weeks <= 0) "" else visitDate.plusWeeks(weeks.toLong()).toString())
     }
 
     // ------------------------------------------------------------ branding

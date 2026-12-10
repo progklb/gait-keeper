@@ -69,7 +69,7 @@ fun ReportScreen(vm: AppViewModel) {
         if (kind == PdfReport.Kind.CLINICAL) report else summary ?: Reports.ownerSummary(vm.ctx).also { summary = it }
 
     fun writePdf(kind: PdfReport.Kind, out: OutputStream) = PdfReport.write(
-        out, kind, textFor(kind), patient, vm.cur.d, vm.brand,
+        out, kind, textFor(kind), patient, "${vm.cur.d} ${vm.visitDate.year}", vm.brand,
         if (kind == PdfReport.Kind.CLINICAL) PdfReport.chartsFor(vm.saved, vm.cur) else null,
         PalpMap(lateralArt, vm.cur),
     )

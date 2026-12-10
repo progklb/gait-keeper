@@ -22,6 +22,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -152,14 +155,15 @@ private fun Header(vm: AppViewModel) {
                 Text("Gait Keeper", style = MaterialTheme.typography.titleLarge, color = gk.onHeader)
                 Text("by Equine Rehab Lab", style = MaterialTheme.typography.labelMedium, color = gk.onHeader.copy(alpha = 0.9f))
                 val p = vm.patient
-                AnimatedContent(p?.id to vm.saved.size, label = "sub") { _ ->
+                AnimatedContent(Triple(p?.id, vm.visitCount, vm.editIndex), label = "sub") { _ ->
                     Text(
                         if (p == null) "Equine physio assessment · no patient open"
-                        else listOf(p.name, p.details).filter { it.isNotBlank() }.joinToString(" · ") + " · " + visitHeader(vm.saved.size, vm.cur.d),
+                        else listOf(p.name, p.details).filter { it.isNotBlank() }.joinToString(" · ") + " · " + visitHeader(vm.visitCount, vm.editIndex != null),
                         style = MaterialTheme.typography.bodySmall, color = gk.onHeader.copy(alpha = 0.8f),
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (p != null) VisitDateChip(vm)
             }
             AnimatedVisibility(vm.patient != null, enter = scaleIn(spring(dampingRatio = 0.5f)) + fadeIn(), exit = scaleOut() + fadeOut()) {
                 Button(
@@ -168,9 +172,57 @@ private fun Header(vm: AppViewModel) {
                 ) {
                     Icon(Icons.Filled.Check, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Save visit")
+                    Text(if (vm.editIndex != null) "Save changes" else "Save visit")
                 }
             }
+        }
+    }
+}
+
+/** The open visit's date; tap to change it when logging a visit late. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun VisitDateChip(vm: AppViewModel) {
+    val gk = LocalGk.current
+    val utc = java.time.ZoneOffset.UTC
+    var picking by remember { androidx.compose.runtime.mutableStateOf(false) }
+    Row(
+        Modifier.padding(top = 6.dp).clip(CircleShape).background(gk.onHeader.copy(alpha = 0.16f))
+            .clickable(onClickLabel = "Change visit date") { picking = true }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.DateRange, null, Modifier.size(16.dp), tint = gk.onHeader)
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "Visit date: " + (if (vm.visitDate == java.time.LocalDate.now()) "today, " else "") + vm.cur.d,
+            style = MaterialTheme.typography.labelLarge, color = gk.onHeader,
+        )
+    }
+    if (picking) {
+        val state = androidx.compose.material3.rememberDatePickerState(
+            initialSelectedDateMillis = vm.visitDate.atStartOfDay(utc).toInstant().toEpochMilli(),
+            selectableDates = object : androidx.compose.material3.SelectableDates {
+                private val today = java.time.LocalDate.now()
+                override fun isSelectableDate(utcTimeMillis: Long) =
+                    !java.time.Instant.ofEpochMilli(utcTimeMillis).atZone(utc).toLocalDate().isAfter(today)
+                override fun isSelectableYear(year: Int) = year <= today.year
+            },
+        )
+        androidx.compose.material3.DatePickerDialog(
+            onDismissRequest = { picking = false },
+            confirmButton = {
+                Button({
+                    state.selectedDateMillis?.let { vm.changeVisitDate(java.time.Instant.ofEpochMilli(it).atZone(utc).toLocalDate()) }
+                    picking = false
+                }) { Text("Set date") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton({ picking = false }) { Text("Cancel") } },
+        ) {
+            androidx.compose.material3.DatePicker(
+                state, showModeToggle = false,
+                title = { Text("When was this visit?", Modifier.padding(start = 24.dp, top = 16.dp)) },
+            )
         }
     }
 }
@@ -269,5 +321,6 @@ private fun Body(vm: AppViewModel, modifier: Modifier) {
 }
 
 /** Header text: only saved visits are counted; the open one is "not saved yet" until Save visit. */
-fun visitHeader(saved: Int, date: String) =
-    (if (saved == 0) "No visits saved" else "$saved visit${if (saved == 1) "" else "s"} saved") + " · $date visit not saved yet"
+fun visitHeader(saved: Int, editing: Boolean) =
+    (if (saved == 0) "No visits saved" else "$saved visit${if (saved == 1) "" else "s"} saved") +
+        if (editing) " · editing a saved visit" else " · new visit not saved yet"

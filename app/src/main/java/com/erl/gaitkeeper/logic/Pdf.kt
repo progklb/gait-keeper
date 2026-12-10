@@ -98,7 +98,7 @@ object PdfReport {
                 (if (patient.owner.isNotBlank()) " · Owner: ${patient.owner}" else ""),
             tp(10.5f, color = grey), 0f,
         )
-        para("Date: $visitDate ${LocalDate.now().year}", tp(10.5f, color = grey), 8f)
+        para("Date: $visitDate", tp(10.5f, color = grey), 8f)
 
         var lines = text.split("\n")
         if (kind == Kind.CLINICAL && lines.firstOrNull()?.startsWith("PHYSIOTHERAPY REPORT") == true) lines = lines.drop(1)
