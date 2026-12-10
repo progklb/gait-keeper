@@ -81,13 +81,6 @@ fun GaitScreen(vm: AppViewModel) {
     var guide by remember { mutableStateOf(false) }
     // which cards are folded, reset for each patient / visit
     val folded = remember(vm.session) { mutableStateMapOf<String, Boolean>() }
-    SectionCard("Recent updates", "Anything that has happened since the last visit. Goes in both reports.") {
-        OutlinedTextField(
-            vm.cur.ru, { vm.setRecentUpdates(it) }, Modifier.fillMaxWidth(), minLines = 2,
-            placeholder = { Text("e.g. slipped at a show, bitten by another horse") },
-        )
-        if (vm.prev.ru.isNotBlank()) Muted("Last visit (${vm.prev.d}): ${vm.prev.ru.trim()}", Modifier.padding(top = 8.dp))
-    }
     SectionCard(
         "Gait – AAEP lameness 0–5",
         "For each way of going: pick the leg, grade it, then tick what you see. Tap a heading to fold or open it.",
@@ -316,7 +309,16 @@ fun ConformationScreen(vm: AppViewModel) {
 // ============================================================== Palpation
 
 @Composable
-fun PalpationScreen(vm: AppViewModel) = BothSidesPalpation(vm)
+fun PalpationScreen(vm: AppViewModel) {
+    SectionCard("Recent updates", "Anything that has happened since the last visit. Goes in both reports.") {
+        OutlinedTextField(
+            vm.cur.ru, { vm.setRecentUpdates(it) }, Modifier.fillMaxWidth(), minLines = 2,
+            placeholder = { Text("e.g. slipped at a show, bitten by another horse") },
+        )
+        if (vm.prev.ru.isNotBlank()) Muted("Last visit (${vm.prev.d}): ${vm.prev.ru.trim()}", Modifier.padding(top = 8.dp))
+    }
+    BothSidesPalpation(vm)
+}
 
 private fun lateralMarkers(vm: AppViewModel, gk: GkColors, side: String, open: String?): List<MapMarker> {
     val fl = side == "L"
