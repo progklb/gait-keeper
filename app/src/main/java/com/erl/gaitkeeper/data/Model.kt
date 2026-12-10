@@ -35,7 +35,7 @@ data class Visit(
     val ps: Map<String, String> = emptyMap(),
     /** Muscle notes per palpation key, e.g. "p_lneck_L" to "brachiocephalicus". Physio report only. */
     val mn: Map<String, String> = emptyMap(),
-    /** Recent updates: what has happened to the horse since the last visit. Physio report only. */
+    /** Recent updates: what has happened to the horse since the last visit. */
     val ru: String = "",
 ) {
     /** A plan item with its dose, e.g. "Hand walk: 10 min, daily". */

@@ -368,12 +368,14 @@ class LogicTest {
         assertFalse(r, r.contains("today"))
     }
 
-    @Test fun recentUpdatesPhysioOnlyAndStartBlank() {
+    @Test fun recentUpdatesInReportsAndStartBlank() {
         val v = Visit(d = "x", ru = "Slipped at a show", s = mapOf("trotS" to 0))
         val ctx = VisitContext(horse, emptyList(), Visit(), v)
         val c = Reports.clinical(ctx)
         assertTrue(c, c.contains("\n\nRECENT UPDATES\nSlipped at a show\n\nKEY FINDINGS"))
-        assertFalse(Reports.ownerSummary(ctx).contains("Slipped"))
+        val own = Reports.ownerSummary(ctx)
+        assertTrue(own, own.contains("\n\nRecent updates: Slipped at a show.\n\n"))
+        assertFalse(Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), Visit(d = "x"))).contains("Recent updates"))
         assertEquals("Slipped at a show", Json.visitFromJson(Json.visitToJson(v)).ru)
         assertEquals("", carryForward(v, "y").ru)
         assertFalse(Reports.clinical(VisitContext(horse, emptyList(), Visit(), Visit(d = "x"))).contains("RECENT UPDATES"))

@@ -517,6 +517,8 @@ object Reports {
             ("Thanks for having me out to see $name ${if (ctx.late) "on ${cur.d}" else "today (${cur.d})"}. Here’s a quick catch-up on how ${pr.subj} got on. $lead").trim(),
         )
         out += "In short: " + overallLine(ctx, name, pr)
+        // recent updates, as one line
+        cur.ru.trim().replace(Regex("\\s+"), " ").let { ru -> if (ru.isNotEmpty()) out += "Recent updates: " + ru + if (ru.last() in ".!?") "" else "." }
 
         // ---- movement bullets
         val gait = mutableListOf<String>()
