@@ -405,4 +405,12 @@ class LogicTest {
         assertTrue(o, o.contains("some changes felt around") && o.contains("left hock") && !o.contains("nothing of concern"))
         assertTrue(carryForward(v, "y").on("pj_hock_L|effusion"))
     }
+
+    @Test fun physioReportExplainsPreviousScores() {
+        val last = Visit(d = "30 Nov", s = mapOf("hockL" to 1))
+        val c = Reports.clinical(VisitContext(horse, listOf(last), last, Visit(d = "x", s = mapOf("hockL" to 2))))
+        assertTrue(c, c.contains("Comparison with the previous visit (30 Nov): where a score has changed"))
+        assertTrue(c, c.contains("\n\nGrading scales are listed at the end of this report."))
+        assertFalse(Reports.clinical(VisitContext(horse, emptyList(), Visit(), Visit(d = "x"))).contains("previous visit"))
+    }
 }

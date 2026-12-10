@@ -117,7 +117,13 @@ object Reports {
         fun tagged(list: List<String>, k: String) = list.filter { cur.on("$k|$it") }.let { if (it.isEmpty()) "" else " [${it.joinToString(", ")}]" }
 
         out += "PHYSIOTHERAPY REPORT – ${ctx.patient?.name.orEmpty()}, ${cur.d}\n"
-        out += "Grading scales are listed at the end of this report" + (if (first) "." else "; (was …) = score at the last visit.")
+        if (!first) {
+            val on = ctx.prev.d.let { if (it.isBlank()) "" else " ($it)" }
+            out += "Comparison with the previous visit$on: where a score has changed, the previous score follows in brackets. " +
+                "For example, “2/3 (was 1)” means 2 out of 3 at this visit and 1 out of 3 at the previous visit. " +
+                "Higher scores are more severe. L = left, R = right.\n"
+        }
+        out += "Grading scales are listed at the end of this report."
 
         /** Lower-case a label for mid-sentence use, keeping acronyms and vertebra codes (TMJ, C3-4). */
         fun lcl(label: String) = label.split(" ").joinToString(" ") { w -> if (w.any { it.isDigit() } || (w.length > 1 && w == w.uppercase())) w else w.lowercase() }
