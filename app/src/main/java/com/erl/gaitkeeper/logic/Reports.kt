@@ -617,14 +617,18 @@ object Reports {
         mapOf("thliftC" to "Back lift", "pelflexC" to "Pelvic flexion").forEach { (k, name) ->
             v(k).let { g -> if (g > 0) joints += "• $name: ${romWord(g)}." }
         }
-        // neck bend, only when one side reaches further than the other
+        // neck bend (1 shoulder, 2 girth, 3 flank; 0 not recorded): mentioned unless it reaches the flank both ways
         val cvL = c["cervL"] ?: 0
         val cvR = c["cervR"] ?: 0
-        if (cvL != 0 && cvR != 0 && cvL != cvR) {
-            val less = if (cvL > cvR) "right" else "left"
-            val more = if (cvL > cvR) "left" else "right"
-            joints += "• Neck bend: struggles more to the $less than the $more."
-        }
+        fun neckWord(g: Int) = if (g == 1) "restricted" else "slightly restricted"
+        when {
+            cvL != 0 && cvR != 0 && cvL != cvR ->
+                if (cvL > cvR) "struggles more to the right than the left" else "struggles more to the left than the right"
+            cvL in 1..2 && cvL == cvR -> "${neckWord(cvL)} on both sides"
+            cvL in 1..2 && cvR == 0 -> "${neckWord(cvL)} on the left"
+            cvR in 1..2 && cvL == 0 -> "${neckWord(cvR)} on the right"
+            else -> null
+        }?.let { joints += "• Neck bend: $it." }
         out += "Palpation assessment:\n" + (muscles + joints).joinToString("\n")
 
         // ---- tendons stay conversational

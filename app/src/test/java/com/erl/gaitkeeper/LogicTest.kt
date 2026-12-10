@@ -386,6 +386,10 @@ class LogicTest {
         val a = own(3, 1)
         assertTrue(a, a.contains("Hock: stiffness on the left.\n• Neck bend: struggles more to the right than the left.\n\n"))
         assertTrue(own(1, 2).contains("• Neck bend: struggles more to the left than the right."))
-        assertFalse(own(2, 2).contains("Neck bend"))
+        assertTrue(own(2, 2).contains("• Neck bend: slightly restricted on both sides."))
+        assertTrue(own(1, 1).contains("• Neck bend: restricted on both sides."))
+        assertTrue(own(0, 2).contains("• Neck bend: slightly restricted on the right."))
+        assertFalse(own(3, 3).contains("Neck bend"))
+        assertFalse(own(0, 0).contains("Neck bend"))
     }
 }
