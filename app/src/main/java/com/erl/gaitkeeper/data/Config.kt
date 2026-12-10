@@ -75,7 +75,7 @@ object Cfg {
 
     /** Hoof markers on the palpation maps; id matches the conformation point that stores the findings. */
     data class Hoof(val id: String, val label: String, val x: Float, val y: Float)
-    val HOOVES = listOf(Hoof("fetF", "Fore hoof", 201f, 211f), Hoof("fetH", "Hind hoof", 169f, 212f))
+    val HOOVES = listOf(Hoof("fetF", "Fore hoof", 201f, 216f), Hoof("fetH", "Hind hoof", 175f, 217f))
 
     /** Joints palpated on the lateral maps: findings only, stored as ticks under pj_<key>_<side>. */
     data class PalpJoint(val key: String, val label: String, val x: Float, val y: Float, val tags: List<String>)
