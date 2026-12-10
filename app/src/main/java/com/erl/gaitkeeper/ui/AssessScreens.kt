@@ -332,7 +332,14 @@ private fun lateralMarkers(vm: AppViewModel, gk: GkColors, side: String, open: S
         val tr = if (vm.saved.isEmpty()) com.erl.gaitkeeper.Trend.NONE else com.erl.gaitkeeper.Trend.of(listOf(n - was))
         MapMarker("hoof_${h.id}", if (fl) 400 - h.x else h.x, h.y, 0, "$n", "hoof_${h.id}" == open, tr, fill = if (n > 0) HOOF_SET else gk.score[0])
     }
-    return muscles + hooves
+    // joint markers work the same way
+    val joints = Cfg.PJ.map { j ->
+        fun count(v: com.erl.gaitkeeper.data.Visit) = j.tags.count { v.on("pj_${j.key}_$side|$it") }
+        val n = count(vm.cur)
+        val tr = if (vm.saved.isEmpty()) com.erl.gaitkeeper.Trend.NONE else com.erl.gaitkeeper.Trend.of(listOf(n - count(vm.prev)))
+        MapMarker("joint_${j.key}", if (fl) 400 - j.x else j.x, j.y, 0, "$n", "joint_${j.key}" == open, tr, fill = if (n > 0) HOOF_SET else gk.score[0])
+    }
+    return muscles + joints + hooves
 }
 
 private fun lateralTags(key: String) = if (key == "tail") Cfg.TAIL_TAGS else Cfg.TAGS
@@ -361,14 +368,16 @@ private fun BothSidesPalpation(vm: AppViewModel) {
             if (wide) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { left(Modifier.weight(1f)); right(Modifier.weight(1f)) }
             else { left(Modifier); right(Modifier) }
             ToneLegend(showChanged = vm.saved.isNotEmpty())
-            Muted("Hoof markers: number = hoof findings ticked.", Modifier.padding(top = 2.dp, bottom = 10.dp))
+            Muted("Joint and hoof markers: number = findings ticked.", Modifier.padding(top = 2.dp, bottom = 10.dp))
             val items = listOf("L", "R").flatMap { sd ->
                 Cfg.REG.map { r -> "p_${r.key}_$sd" to "${Cfg.sideName(sd)} ${r.label}" } +
+                    Cfg.PJ.map { j -> "pj_${j.key}_$sd" to "${Cfg.sideName(sd)} ${j.label.lowercase()}" } +
                     Cfg.HOOVES.map { h -> "cf_${h.id}$sd" to "${Cfg.sideName(sd)} ${h.label.lowercase()}" }
             } + Cfg.LIMBS.flatMap { l -> Cfg.TS.map { t -> "p_t_${l.key}_${t.key}" to "${l.label} ${t.label}" } }
             val onOpen: (String) -> Unit = { k ->
                 when {
                     k.startsWith("p_t_") -> openTendon = k
+                    k.startsWith("pj_") -> open = k.takeLast(1) to "joint_" + k.removePrefix("pj_").dropLast(2)
                     k.startsWith("cf_") -> open = k.takeLast(1) to "hoof_" + k.removePrefix("cf_").dropLast(1)
                     else -> open = k.takeLast(1) to k.removePrefix("p_").dropLast(2)
                 }
@@ -386,7 +395,10 @@ private fun BothSidesPalpation(vm: AppViewModel) {
     open?.let { (sd, key) ->
         if (key.startsWith("hoof_")) {
             val h = Cfg.HOOVES.first { "hoof_${it.id}" == key }
-            HoofDialog(vm, "${Cfg.sideName(sd)} ${h.label.lowercase()}", "cf_${h.id}$sd") { open = null }
+            FindingsDialog(vm, "${Cfg.sideName(sd)} ${h.label.lowercase()}", "cf_${h.id}$sd", "Hoof conformation", Cfg.HOOF_FT, "These appear under Conformation in the physio report.") { open = null }
+        } else if (key.startsWith("joint_")) {
+            val j = Cfg.PJ.first { "joint_${it.key}" == key }
+            FindingsDialog(vm, "${Cfg.sideName(sd)} ${j.label.lowercase()}", "pj_${j.key}_$sd", "Findings", j.tags) { open = null }
         } else {
             val r = Cfg.REG.first { it.key == key }
             MuscleDialog(vm, "${Cfg.sideName(sd)} ${r.label}", "p_${r.key}_$sd", lateralTags(r.key), notes = r.key in Cfg.NOTE_REGIONS) { open = null }
@@ -394,9 +406,9 @@ private fun BothSidesPalpation(vm: AppViewModel) {
     }
 }
 
-/** Popup for a hoof: conformation findings only (these used to live on the Conformation tab). */
+/** Popup with findings to tick and no grade, for a hoof or a joint. */
 @Composable
-private fun HoofDialog(vm: AppViewModel, title: String, k: String, onDismiss: () -> Unit) {
+private fun FindingsDialog(vm: AppViewModel, title: String, k: String, row: String, tags: List<String>, note: String? = null, onDismiss: () -> Unit) {
     val cur = vm.cur
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         androidx.compose.material3.Surface(
@@ -405,8 +417,8 @@ private fun HoofDialog(vm: AppViewModel, title: String, k: String, onDismiss: ()
         ) {
             Column(Modifier.padding(20.dp)) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
-                LabeledRow("Hoof conformation") { ChipFlow(Cfg.HOOF_FT, { cur.on("$k|$it") }, { vm.toggleTag("$k|$it") }) }
-                Muted("These appear under Conformation in the physio report.")
+                LabeledRow(row) { ChipFlow(tags, { cur.on("$k|$it") }, { vm.toggleTag("$k|$it") }) }
+                if (note != null) Muted(note)
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Spacer(Modifier.weight(1f))
                     androidx.compose.material3.Button(onDismiss) { Text("Done") }
@@ -504,7 +516,7 @@ private fun MuscleDialog(vm: AppViewModel, title: String, k: String, tags: List<
 private fun RecordedCard(vm: AppViewModel, items: List<Pair<String, String>>, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     val cur = vm.cur
     val rows = items.filter { (k, _) -> (cur.s[k] ?: 0) > 0 || (cur.s[toneKey(k)] ?: 0) != 0 || cur.t.any { (t, on) -> on && t.startsWith("$k|") } || !cur.mn[k].isNullOrBlank() }
-    SectionCard("Recorded today", if (rows.isEmpty()) "Nothing yet. Tap a muscle, hoof or tendon to grade it." else "Tap a line to change it.", modifier = modifier) {
+    SectionCard("Recorded today", if (rows.isEmpty()) "Nothing yet. Tap a muscle, joint, hoof or tendon." else "Tap a line to change it.", modifier = modifier) {
         rows.forEachIndexed { i, (k, label) ->
             if (i > 0) HorizontalDivider(color = LocalGk.current.line)
             val parts = listOfNotNull(

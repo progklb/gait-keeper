@@ -218,6 +218,7 @@ object Reports {
         val sorePalp = (lateralF() + dorsalF()).filter { it.second >= 2 }.map { it.first.substringBefore(" [") }
         if (sorePalp.isNotEmpty()) key += "- Palpation (2/3 or more): ${sorePalp.joinToString("; ")}."
         val tendons = tendonF().filter { it.second >= 1 }.map { it.first.substringBefore(" [") }
+        jointF(cur).let { if (it.isNotEmpty()) key += "- Joints: ${it.joinToString("; ")}." }
         if (tendons.isNotEmpty()) key += "- Tendon/ligament: ${tendons.joinToString("; ")}."
         out += ""
         if (cur.ru.isNotBlank()) out += "RECENT UPDATES\n" + cur.ru.trim() + "\n"
@@ -273,6 +274,7 @@ object Reports {
         listOf("Dorsal" to dorsalF(), "Tendons / ligaments" to tendonF()).forEach { (group, list) ->
             if (list.isNotEmpty()) { any = true; out += "- $group: ${list.joinToString("; ") { it.first }}." }
         }
+        jointF(cur).let { if (it.isNotEmpty()) { any = true; out += "- Joints: ${it.joinToString("; ")}." } }
         if (!any) out += "- No findings."
 
         // ---- range of motion
@@ -419,6 +421,27 @@ object Reports {
         "hip" to "hip", "stifle" to "stifle", "hock" to "hock", "latflex" to "back (bending sideways)", "jaw" to "jaw", "tmj" to "jaw joint",
     )
 
+    private fun jointTags(v: Visit, key: String, side: String) =
+        Cfg.PJ.first { it.key == key }.tags.filter { v.on("pj_${key}_$side|$it") }
+
+    /** Joint palpation findings, e.g. "Left hock: effusion, heat". */
+    private fun jointF(v: Visit): List<String> = Cfg.PJ.flatMap { j ->
+        listOf("L", "R").mapNotNull { sd ->
+            jointTags(v, j.key, sd).takeIf { it.isNotEmpty() }?.let { "${Cfg.sideName(sd)} ${j.label.lowercase()}: ${it.joinToString(", ")}" }
+        }
+    }
+
+    /** Joint findings in the owner's words. */
+    private val JOINT_FINDING = mapOf(
+        "effusion" to "joint swelling", "reactive to palpation" to "sore to touch", "heat" to "warmth",
+        "soft tissue swelling" to "swelling around the joint", "bony enlargement" to "firm, bony swelling",
+        "crepitus" to "a crunchy feeling on movement", "cut/wound" to "a cut or wound",
+        "carpal sheath effusion" to "swelling of the tendon sheath", "patella catching" to "the kneecap catching",
+        "patellar ligament thickening" to "a thickened ligament", "annular ligament thickening" to "a thickened ligament",
+        "thoroughpin" to "a soft swelling above the hock (thoroughpin)", "capped hock" to "swelling on the point of the hock (capped hock)",
+        "curb" to "swelling at the back of the hock (curb)", "windgalls" to "soft swellings (windgalls)",
+    )
+
     /** Every palpation key with its owner area and side (L, R or C). */
     private fun areaKeys(): List<Triple<String, String, String>> {
         val all = mutableListOf<Triple<String, String, String>>()
@@ -454,12 +477,18 @@ object Reports {
         val stiff = (joints + listOfNotNull(topArea(spine, c))).filter { it.score > 0 }.maxByOrNull { it.score }
         val sore = topArea(muscle, c)
         val gaitKeys = listOf("walk", "trotS", "lungeL", "lungeR")
+        // joint findings have no grade: one counts as mild, two or more in a joint as moderate
+        val jointTop = Cfg.PJ.map { j ->
+            val l = jointTags(ctx.cur, j.key, "L").size; val r = jointTags(ctx.cur, j.key, "R").size
+            Top(maxOf(l, r), sideWord(l, r) + JOINT_NAME.getValue(j.key))
+        }.filter { it.score > 0 }.maxByOrNull { it.score }
+        fun jointCount(v: Visit) = Cfg.PJ.sumOf { j -> listOf("L", "R").sumOf { jointTags(v, j.key, it).size } }
         val gaitMax = gaitKeys.maxOf { v(c, it) }
 
         fun total(m: Map<String, Int>) = areaKeys().sumOf { v(m, it.first) } + gaitKeys.sumOf { v(m, it) } +
             Cfg.JOINTS.sumOf { v(m, it.key + "L") + v(m, it.key + "R") } + v(m, "thliftC") + v(m, "pelflexC")
-        val change = if (ctx.isFirst) 0 else total(c).compareTo(total(p))
-        val worst = maxOf(stiff?.score ?: 0, sore?.score ?: 0, when { gaitMax >= 5 -> 3; gaitMax >= 3 -> 2; gaitMax >= 1 -> 1; else -> 0 })
+        val change = if (ctx.isFirst) 0 else (total(c) + jointCount(ctx.cur)).compareTo(total(p) + jointCount(ctx.prev))
+        val worst = maxOf(stiff?.score ?: 0, sore?.score ?: 0, minOf(2, jointTop?.score ?: 0), when { gaitMax >= 5 -> 3; gaitMax >= 3 -> 2; gaitMax >= 1 -> 1; else -> 0 })
         val verb = pr.v("is", "are"); val has = pr.v("has", "have")
         val how = when {
             worst == 0 -> return "$name $verb looking really well${ctx.today}, with nothing of concern found."
@@ -472,8 +501,9 @@ object Reports {
         val parts = listOfNotNull(
             stiff?.let { "some stiffness mainly in ${pr.poss} ${it.what}" },
             sore?.let { "some tenderness mainly around ${pr.poss} ${it.what}" },
+            jointTop?.let { "some changes felt around ${pr.poss} ${it.what}" },
         )
-        return how + (if (parts.isEmpty()) "" else ", with " + parts.joinToString(" and ")) + "."
+        return how + (if (parts.isEmpty()) "" else ", with " + oxford(parts)) + "."
     }
 
     /** Owner wording for a gait grade: 1–2 stiffness, 3–4 lameness, 5 overt lameness. */
@@ -589,6 +619,13 @@ object Reports {
             val change = if (first || now == 0) "" else if (now < before) " (better than last time)" else if (now > before) " (worse than last time)" else ""
             muscles += "• $label: " + (listOfNotNull(where?.let { it + change }) + tone).joinToString("; ") + "."
         }
+        val jointPalp = Cfg.PJ.flatMap { j ->
+            val l = jointTags(cur, j.key, "L"); val r = jointTags(cur, j.key, "R")
+            val name = JOINT_NAME.getValue(j.key)
+            fun words(t: List<String>) = t.map { JOINT_FINDING[it] ?: it }.distinct().let { w -> if (w.size > 1) w.dropLast(1).joinToString(", ") + " and " + w.last() else w[0] }
+            if (l.isNotEmpty() && l == r) listOf("• ${name.replaceFirstChar { it.uppercase() }} (both sides): ${words(l)}.")
+            else listOf("Left" to l, "Right" to r).filter { it.second.isNotEmpty() }.map { (sd, t) -> "• $sd $name: ${words(t)}." }
+        }
         val pelvic = mutableListOf<String>()
         Cfg.EPAX.filter { it.tags != null }.forEach { r ->
             r.sides.forEach { sd ->
@@ -629,7 +666,7 @@ object Reports {
             cvR in 1..2 && cvL == 0 -> "${neckWord(cvR)} on the right"
             else -> null
         }?.let { joints += "• Neck bend: $it." }
-        out += "Palpation assessment:\n" + (muscles + joints).joinToString("\n")
+        out += "Palpation assessment:\n" + (muscles + jointPalp + joints).joinToString("\n")
 
         // ---- tendons stay conversational
         val tend = Cfg.LIMBS.flatMap { l -> Cfg.TS.map { s -> "p_t_${l.key}_${s.key}" to "${l.label.lowercase()} ${s.short}" } }

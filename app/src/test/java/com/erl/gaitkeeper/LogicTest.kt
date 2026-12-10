@@ -392,4 +392,17 @@ class LogicTest {
         assertFalse(own(3, 3).contains("Neck bend"))
         assertFalse(own(0, 0).contains("Neck bend"))
     }
+
+    @Test fun jointPalpationInBothReports() {
+        val v = Visit(d = "x", t = listOf("pj_hock_L|effusion", "pj_hock_L|heat", "pj_fetF_L|windgalls", "pj_fetF_R|windgalls").associateWith { true })
+        val ctx = VisitContext(horse, emptyList(), Visit(), v)
+        val c = Reports.clinical(ctx)
+        assertTrue(c, c.contains("- Joints: Left fore fetlock: windgalls; Right fore fetlock: windgalls; Left hock: effusion, heat."))
+        assertFalse(c, c.contains("No significant findings"))
+        val o = Reports.ownerSummary(ctx)
+        assertTrue(o, o.contains("• Left hock: joint swelling and warmth."))
+        assertTrue(o, o.contains("• Front fetlock (both sides): soft swellings (windgalls)."))
+        assertTrue(o, o.contains("some changes felt around") && o.contains("left hock") && !o.contains("nothing of concern"))
+        assertTrue(carryForward(v, "y").on("pj_hock_L|effusion"))
+    }
 }

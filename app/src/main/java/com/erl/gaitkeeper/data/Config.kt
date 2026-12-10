@@ -77,6 +77,18 @@ object Cfg {
     data class Hoof(val id: String, val label: String, val x: Float, val y: Float)
     val HOOVES = listOf(Hoof("fetF", "Fore hoof", 201f, 211f), Hoof("fetH", "Hind hoof", 169f, 212f))
 
+    /** Joints palpated on the lateral maps: findings only, stored as ticks under pj_<key>_<side>. */
+    data class PalpJoint(val key: String, val label: String, val x: Float, val y: Float, val tags: List<String>)
+    private fun jointTags(vararg own: String) =
+        listOf("effusion", "reactive to palpation", "heat", "soft tissue swelling") + own + listOf("bony enlargement", "crepitus", "cut/wound")
+    val PJ = listOf(
+        PalpJoint("carpus", "Carpus", 234f, 171f, jointTags("carpal sheath effusion")),
+        PalpJoint("fetF", "Fore fetlock", 216f, 192f, jointTags("windgalls", "annular ligament thickening")),
+        PalpJoint("stifle", "Stifle", 152f, 109f, jointTags("patellar ligament thickening", "patella catching")),
+        PalpJoint("hock", "Hock", 136f, 161f, jointTags("thoroughpin", "capped hock", "curb")),
+        PalpJoint("fetH", "Hind fetlock", 158f, 190f, jointTags("windgalls", "annular ligament thickening")),
+    )
+
     // ---- dorsal (EPAX) and ventral (HYP) maps ----
     data class Spinal(
         val id: String, val short: String, val long: String, val bilateral: Boolean,
