@@ -489,12 +489,12 @@ object Reports {
      * One phrase per part with anything recorded, e.g. "stiff and tender toward the left mid back, tight on the left".
      * Tender = muscle score, stiff = spinal mobility score; the side comes from both.
      */
-    private fun partPhrases(cur: Visit, parts: List<BackPart>): List<String> {
+    private fun partPhrases(cur: Visit, parts: List<BackPart>, withSpine: Boolean = true): List<String> {
         val c = cur.s
         fun v(k: String) = c[k] ?: 0
         fun sides(set: Set<String>, word: String) = when { set.size == 2 -> "$word both sides"; "L" in set -> "$word on the left"; "R" in set -> "$word on the right"; else -> null }
         return parts.mapNotNull { bp ->
-            val spine = bp.spine.flatMap(::spineKeys)
+            val spine = if (withSpine) bp.spine.flatMap(::spineKeys) else emptyList()
             fun side(sd: String) = maxOf(bp.muscles.maxOf { v("p_${it}_$sd") }, spine.filter { it.endsWith("_$sd") }.maxOfOrNull(::v) ?: 0)
             val l = side("L"); val r = side("R")
             val stiff = spine.any { v(it) > 0 }
@@ -517,7 +517,18 @@ object Reports {
 
     /** Neck in one owner bullet, part by part (upper, mid, lower), with the neck bend when given. Null when nothing recorded. */
     private fun neckBullet(cur: Visit, prev: Visit, first: Boolean, bend: String?): String? {
-        val parts = partPhrases(cur, NECK_PARTS)
+        // tenderness and tone from the muscles; stiffness from mobilising each segment (ROM), e.g.
+        // "stiff when mobilising the upper and mid neck to the left"
+        fun v(k: String) = cur.s[k] ?: 0
+        val bySide = linkedMapOf<String, MutableList<String>>()
+        NECK_PARTS.forEach { bp ->
+            val l = bp.spine.any { v("p_e_${it}_L") > 0 }; val r = bp.spine.any { v("p_e_${it}_R") > 0 }
+            val way = when { l && r -> "bilaterally"; l -> "to the left"; r -> "to the right"; else -> return@forEach }
+            bySide.getOrPut(way) { mutableListOf() } += bp.name.removeSuffix(" neck")
+        }
+        val mobilising = bySide.entries.map { (way, names) -> "the ${oxford(names)} neck $way" }
+        val parts = partPhrases(cur, NECK_PARTS, withSpine = false) +
+            listOfNotNull(mobilising.takeIf { it.isNotEmpty() }?.let { "stiff when mobilising ${oxford(it)}" })
         if (parts.isEmpty()) return null
         val keys = partKeys(NECK_PARTS)
         fun total(m: Map<String, Int>) = keys.sumOf { m[it] ?: 0 }
