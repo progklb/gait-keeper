@@ -443,4 +443,11 @@ class LogicTest {
         val o = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
         assertTrue(o, o.contains("• Back: stiff through the withers; low tone on the left in the mid back; stiff and tender toward the right lower back."))
     }
+
+    @Test fun ownerNeckNamesEachPart() {
+        val v = Visit(d = "x", s = mapOf("p_uneck_L" to 1, "p_e_c12_L" to 1, "p_lneck_R" to 2, "p_lneck_L" to 2, "p_e_c56_R" to 1, "cervL" to 3, "cervR" to 2))
+        val o = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
+        assertTrue(o, o.contains("• Neck: stiff and tender toward the left upper neck; stiff and tender on both sides of the lower neck. Bending: struggles more to the right than the left."))
+        assertFalse(o, o.contains("• Neck bend"))
+    }
 }

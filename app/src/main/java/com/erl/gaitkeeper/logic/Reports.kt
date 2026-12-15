@@ -475,6 +475,56 @@ object Reports {
         BackPart("mid back", listOf("thor3"), listOf("t1", "t2")),
         BackPart("lower back", listOf("lumbar"), listOf("lu", "lu2")),
     )
+    private val NECK_PARTS = listOf(
+        BackPart("upper neck", listOf("uneck"), listOf("c12")),
+        BackPart("mid neck", listOf("mneck"), listOf("c34")),
+        BackPart("lower neck", listOf("lneck"), listOf("c56")),
+    )
+
+    /** Score keys of spinal segment [id]: left and right, or the centre. */
+    private fun spineKeys(id: String) = Cfg.EPAX.first { it.id == id }.sides.map { "p_e_${id}_$it" }
+    private fun partKeys(parts: List<BackPart>) = parts.flatMap { bp -> bp.muscles.flatMap { listOf("p_${it}_L", "p_${it}_R") } + bp.spine.flatMap(::spineKeys) }
+
+    /**
+     * One phrase per part with anything recorded, e.g. "stiff and tender toward the left mid back, tight on the left".
+     * Tender = muscle score, stiff = spinal mobility score; the side comes from both.
+     */
+    private fun partPhrases(cur: Visit, parts: List<BackPart>): List<String> {
+        val c = cur.s
+        fun v(k: String) = c[k] ?: 0
+        fun sides(set: Set<String>, word: String) = when { set.size == 2 -> "$word both sides"; "L" in set -> "$word on the left"; "R" in set -> "$word on the right"; else -> null }
+        return parts.mapNotNull { bp ->
+            val spine = bp.spine.flatMap(::spineKeys)
+            fun side(sd: String) = maxOf(bp.muscles.maxOf { v("p_${it}_$sd") }, spine.filter { it.endsWith("_$sd") }.maxOfOrNull(::v) ?: 0)
+            val l = side("L"); val r = side("R")
+            val stiff = spine.any { v(it) > 0 }
+            val sore = bp.muscles.any { v("p_${it}_L") > 0 || v("p_${it}_R") > 0 }
+            val tone = bp.muscles.flatMap { m -> listOf("L", "R").map { sd -> sd to v("tn_p_${m}_$sd") } }
+            val tight = tone.filter { it.second > 0 }.map { it.first }.toSet(); val slack = tone.filter { it.second < 0 }.map { it.first }.toSet()
+            if (!stiff && !sore && tight.isEmpty() && slack.isEmpty()) return@mapNotNull null
+            val what = listOfNotNull("stiff".takeIf { stiff }, "tender".takeIf { sore }).joinToString(" and ")
+            val where = when {
+                l > 0 && r > 0 && l == r -> "on both sides of the ${bp.name}"
+                l > 0 || r > 0 -> (if (l > 0 && r > 0) "mostly " else "") + "toward the ${if (l > r) "left" else "right"} ${bp.name}"
+                what.isNotEmpty() -> "through the ${bp.name}"
+                else -> "in the ${bp.name}"
+            }
+            val toneWords = listOfNotNull(sides(tight, "tight"), sides(slack, "low tone")).joinToString(", ")
+            listOfNotNull(what.ifEmpty { toneWords.ifEmpty { null } }, where).joinToString(" ") +
+                if (what.isNotEmpty() && toneWords.isNotEmpty()) ", $toneWords" else ""
+        }
+    }
+
+    /** Neck in one owner bullet, part by part (upper, mid, lower), with the neck bend when given. Null when nothing recorded. */
+    private fun neckBullet(cur: Visit, prev: Visit, first: Boolean, bend: String?): String? {
+        val parts = partPhrases(cur, NECK_PARTS)
+        if (parts.isEmpty()) return null
+        val keys = partKeys(NECK_PARTS)
+        fun total(m: Map<String, Int>) = keys.sumOf { m[it] ?: 0 }
+        val change = if (first) "" else total(cur.s).compareTo(total(prev.s)).let { if (it < 0) " (better than last time)" else if (it > 0) " (worse than last time)" else "" }
+        return "• Neck: ${parts.joinToString("; ")}$change." + (bend?.let { " Bending: $it." } ?: "")
+    }
+
     private val BACK_MOVE_KEYS = listOf("latflexL", "latflexR", "thliftC", "pelflexC")
 
     /**
@@ -489,23 +539,7 @@ object Reports {
         fun tags(k: String) = Cfg.BACK_F.filter { cur.on("$k|$it") }
         fun sides(set: Set<String>, word: String) = when { set.size == 2 -> "$word both sides"; "L" in set -> "$word on the left"; "R" in set -> "$word on the right"; else -> null }
 
-        val parts = BACK_PARTS.mapNotNull { bp ->
-            val l = bp.muscles.maxOf { v("p_${it}_L") }; val r = bp.muscles.maxOf { v("p_${it}_R") }
-            val stiff = bp.spine.any { v("p_e_${it}_C") > 0 }
-            val tone = bp.muscles.flatMap { m -> listOf("L", "R").map { sd -> sd to v("tn_p_${m}_$sd") } }
-            val tight = tone.filter { it.second > 0 }.map { it.first }.toSet(); val slack = tone.filter { it.second < 0 }.map { it.first }.toSet()
-            if (!stiff && l == 0 && r == 0 && tight.isEmpty() && slack.isEmpty()) return@mapNotNull null
-            val what = listOfNotNull("stiff".takeIf { stiff }, "tender".takeIf { l > 0 || r > 0 }).joinToString(" and ")
-            val where = when {
-                l > 0 && r > 0 && l == r -> "on both sides of the ${bp.name}"
-                l > 0 || r > 0 -> (if (l > 0 && r > 0) "mostly " else "") + "toward the ${if (l > r) "left" else "right"} ${bp.name}"
-                what.isNotEmpty() -> "through the ${bp.name}"
-                else -> "in the ${bp.name}"
-            }
-            val toneWords = listOfNotNull(sides(tight, "tight"), sides(slack, "low tone")).joinToString(", ")
-            listOfNotNull(what.ifEmpty { toneWords.ifEmpty { null } }, where).joinToString(" ") +
-                if (what.isNotEmpty() && toneWords.isNotEmpty()) ", $toneWords" else ""
-        }
+        val parts = partPhrases(cur, BACK_PARTS)
 
         fun withTags(name: String, k: String) = name + tags(k).let { if (it.isEmpty()) "" else " (${it.joinToString(", ")})" }
         fun moved(k: String) = v(k) > 0 || tags(k).isNotEmpty()
@@ -518,7 +552,7 @@ object Reports {
         if (parts.isEmpty() && reduced.isEmpty()) return null
 
         // change since last visit, over every back score
-        val allKeys = BACK_PARTS.flatMap { bp -> bp.muscles.flatMap { listOf("p_${it}_L", "p_${it}_R") } + bp.spine.map { "p_e_${it}_C" } } + BACK_MOVE_KEYS
+        val allKeys = partKeys(BACK_PARTS) + BACK_MOVE_KEYS
         fun total(m: Map<String, Int>) = allKeys.sumOf { m[it] ?: 0 }
         val change = if (first) "" else total(c).compareTo(total(prev.s)).let { if (it < 0) " (better than last time)" else if (it > 0) " (worse than last time)" else "" }
 
@@ -675,11 +709,29 @@ object Reports {
         if (gait.isNotEmpty()) out += "Gait assessment:\n" + gait.joinToString("\n")
 
         // ---- muscle bullets, grouped into plain body areas
+        // neck bend (1 shoulder, 2 girth, 3 flank; 0 not recorded): mentioned unless it reaches the flank both ways
+        val cvL = c["cervL"] ?: 0
+        val cvR = c["cervR"] ?: 0
+        fun neckWord(g: Int) = if (g == 1) "restricted" else "slightly restricted"
+        val neckBend = when {
+            cvL != 0 && cvR != 0 && cvL != cvR ->
+                if (cvL > cvR) "struggles more to the right than the left" else "struggles more to the left than the right"
+            cvL in 1..2 && cvL == cvR -> "${neckWord(cvL)} on both sides"
+            cvL in 1..2 && cvR == 0 -> "${neckWord(cvL)} on the left"
+            cvR in 1..2 && cvL == 0 -> "${neckWord(cvR)} on the right"
+            else -> null
+        }
+        var neckInBullet = false
         val keys = areaKeys()
         val muscles = mutableListOf<String>()
         val settled = mutableListOf<String>()
         for (area in AREA_ORDER + keys.map { it.second }.distinct().filter { it !in AREA_ORDER }) {
             if (area == "withers") continue  // part of the Back bullet
+            if (area == "neck") {
+                neckBullet(cur, ctx.prev, first, neckBend)?.let { muscles += it; neckInBullet = true }
+                    ?: run { if (!first && neckBullet(ctx.prev, ctx.prev, true, null) != null) settled += area }
+                continue
+            }
             if (area == "back") {
                 backBullet(cur, ctx.prev, first)?.let { muscles += it }
                     ?: run { if (!first && backBullet(ctx.prev, ctx.prev, true) != null) settled += area }
@@ -744,18 +796,7 @@ object Reports {
             }
             joints += "• ${(JOINT_NAME[j.key] ?: j.label).replaceFirstChar { it.uppercase() }}: $where."
         }
-        // neck bend (1 shoulder, 2 girth, 3 flank; 0 not recorded): mentioned unless it reaches the flank both ways
-        val cvL = c["cervL"] ?: 0
-        val cvR = c["cervR"] ?: 0
-        fun neckWord(g: Int) = if (g == 1) "restricted" else "slightly restricted"
-        when {
-            cvL != 0 && cvR != 0 && cvL != cvR ->
-                if (cvL > cvR) "struggles more to the right than the left" else "struggles more to the left than the right"
-            cvL in 1..2 && cvL == cvR -> "${neckWord(cvL)} on both sides"
-            cvL in 1..2 && cvR == 0 -> "${neckWord(cvL)} on the left"
-            cvR in 1..2 && cvL == 0 -> "${neckWord(cvR)} on the right"
-            else -> null
-        }?.let { joints += "• Neck bend: $it." }
+        if (!neckInBullet) neckBend?.let { joints += "• Neck bend: $it." }
         out += "Palpation assessment:\n" + (muscles + jointPalp + joints).joinToString("\n")
 
         // ---- tendons stay conversational
