@@ -676,7 +676,7 @@ object Reports {
         }
         val out = mutableListOf(
             "Hi ${ownerFirst ?: "there"},",
-            "Thanks for having me out to see $name${ctx.today}. Here’s a quick catch-up on how ${pr.subj} got on.",
+            "Thanks for having me out to see $name${ctx.today}.",
         )
         // "In short" carries the overall picture and every change since last time; filled in once the bullets are built
         val shortAt = out.size

@@ -364,7 +364,7 @@ class LogicTest {
     @Test fun lateVisitReportGivesDateNotToday() {
         val p = Patient(id = "p", name = "Star", sex = "mare")
         val r = Reports.ownerSummary(com.erl.gaitkeeper.logic.VisitContext(p, emptyList(), Visit(), Visit(d = "8 Dec"), late = true))
-        assertTrue(r, r.contains("to see Star. Here’s"))
+        assertTrue(r, r.contains("to see Star.\n\nIn short:"))
         assertFalse(r, r.contains("today"))
     }
 
@@ -460,7 +460,7 @@ class LogicTest {
     @Test fun ownerChangesGoInShort() {
         val last = Visit(d = "1 Dec", s = mapOf("trotS" to 3, "p_uneck_L" to 1))
         val o = Reports.ownerSummary(VisitContext(horse, listOf(last), last, Visit(d = "8 Dec", s = mapOf("trotS" to 1))))
-        assertTrue(o, o.contains("Thanks for having me out to see Star today. Here’s a quick catch-up on how she got on.\n\nIn short: "))
+        assertTrue(o, o.contains("Thanks for having me out to see Star today.\n\nIn short: "))
         assertTrue(o, o.contains("Her movement is looking better than at the last visit. Her neck has settled since last time.\n"))
         assertFalse(o, o.contains("8 Dec") || o.contains("Good news first"))
     }
