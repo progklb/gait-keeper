@@ -468,60 +468,62 @@ object Reports {
         "curb" to "swelling at the back of the hock (curb)", "windgalls" to "soft swellings (windgalls)",
     )
 
+    /** Parts of the back for the owner: muscles (left/right) and spinal segments (central) in each. */
+    private class BackPart(val name: String, val muscles: List<String>, val spine: List<String>)
+    private val BACK_PARTS = listOf(
+        BackPart("withers", listOf("thoracic"), listOf("wi")),
+        BackPart("mid back", listOf("thor3"), listOf("t1", "t2")),
+        BackPart("lower back", listOf("lumbar"), listOf("lu", "lu2")),
+    )
+    private val BACK_MOVE_KEYS = listOf("latflexL", "latflexR", "thliftC", "pelflexC")
+
     /**
-     * Everything about the back in one owner bullet: muscle tenderness and tone (thoracic and lumbar epaxials),
-     * spinal mobility, sideways bending, back lift and pelvic flexion, e.g.
-     * "• Back: stiff and tender toward the left mid back. Reduced: back lift (resistant) and bending to the left."
+     * Everything about the back in one owner bullet, part by part (withers, mid back, lower back), then the
+     * back movements, e.g. "• Back: tender on both sides of the withers; stiff and tender toward the left
+     * mid back, tight on the left. Reduced: back lift (resistant) and bending to the left."
      * Null when nothing about the back was recorded.
      */
     private fun backBullet(cur: Visit, prev: Visit, first: Boolean): String? {
         val c = cur.s
         fun v(k: String) = c[k] ?: 0
-        val mid = listOf("thor3"); val low = listOf("lumbar")
-        fun tender(keys: List<String>, sd: String) = keys.maxOf { v("p_${it}_$sd") }
-        val midStiff = maxOf(v("p_e_t1_C"), v("p_e_t2_C")); val lowStiff = maxOf(v("p_e_lu_C"), v("p_e_lu2_C"))
-        val tL = maxOf(tender(mid, "L"), tender(low, "L")); val tR = maxOf(tender(mid, "R"), tender(low, "R"))
-        val bendL = v("latflexL"); val bendR = v("latflexR")
-        val lift = v("thliftC"); val pel = v("pelflexC")
         fun tags(k: String) = Cfg.BACK_F.filter { cur.on("$k|$it") }
-        val tone = (mid + low).flatMap { m -> listOf("L", "R").map { sd -> sd to v("tn_p_${m}_$sd") } }
-        val tight = tone.filter { it.second > 0 }.map { it.first }.toSet(); val slack = tone.filter { it.second < 0 }.map { it.first }.toSet()
-        val moveTags = listOf("latflexL", "latflexR", "thliftC", "pelflexC").any { tags(it).isNotEmpty() }
-        val stiff = midStiff > 0 || lowStiff > 0 || bendL > 0 || bendR > 0 || lift > 0 || pel > 0 || moveTags
-        val sore = tL > 0 || tR > 0
-        if (!stiff && !sore && tight.isEmpty() && slack.isEmpty()) return null
-
-        // which side and which part of the back
-        val l = maxOf(tL, bendL); val r = maxOf(tR, bendR)
-        val midAny = maxOf(tender(mid, "L"), tender(mid, "R"), midStiff) > 0
-        val lowAny = maxOf(tender(low, "L"), tender(low, "R"), lowStiff) > 0
-        val part = when { midAny && lowAny -> "mid and lower back"; midAny -> "mid back"; lowAny -> "lower back"; else -> null }
-        val where = when {
-            l > 0 && r > 0 && l == r -> if (part != null) "on both sides of the $part" else "on both sides"
-            l > 0 || r > 0 -> (if (l > 0 && r > 0) "mostly " else "") + "toward the " + (if (l > r) "left" else "right") + (part?.let { " $it" } ?: "")
-            else -> part?.let { "through the $it" }
-        }
-        val what = listOfNotNull("stiff".takeIf { stiff }, "tender".takeIf { sore }).joinToString(" and ")
         fun sides(set: Set<String>, word: String) = when { set.size == 2 -> "$word both sides"; "L" in set -> "$word on the left"; "R" in set -> "$word on the right"; else -> null }
-        val main = listOfNotNull(
-            listOfNotNull(what.ifEmpty { null }, where).joinToString(" ").ifEmpty { null },
-            sides(tight, "tight"), sides(slack, "low tone"),
-        ).joinToString("; ")
 
-        // change since last visit, over every back score
-        fun total(m: Map<String, Int>) = listOf("p_thor3_L", "p_thor3_R", "p_lumbar_L", "p_lumbar_R", "p_e_t1_C", "p_e_t2_C", "p_e_lu_C",
-            "p_e_lu2_C", "latflexL", "latflexR", "thliftC", "pelflexC").sumOf { m[it] ?: 0 }
-        val change = if (first) "" else total(c).compareTo(total(prev.s)).let { if (it < 0) " (better than last time)" else if (it > 0) " (worse than last time)" else "" }
+        val parts = BACK_PARTS.mapNotNull { bp ->
+            val l = bp.muscles.maxOf { v("p_${it}_L") }; val r = bp.muscles.maxOf { v("p_${it}_R") }
+            val stiff = bp.spine.any { v("p_e_${it}_C") > 0 }
+            val tone = bp.muscles.flatMap { m -> listOf("L", "R").map { sd -> sd to v("tn_p_${m}_$sd") } }
+            val tight = tone.filter { it.second > 0 }.map { it.first }.toSet(); val slack = tone.filter { it.second < 0 }.map { it.first }.toSet()
+            if (!stiff && l == 0 && r == 0 && tight.isEmpty() && slack.isEmpty()) return@mapNotNull null
+            val what = listOfNotNull("stiff".takeIf { stiff }, "tender".takeIf { l > 0 || r > 0 }).joinToString(" and ")
+            val where = when {
+                l > 0 && r > 0 && l == r -> "on both sides of the ${bp.name}"
+                l > 0 || r > 0 -> (if (l > 0 && r > 0) "mostly " else "") + "toward the ${if (l > r) "left" else "right"} ${bp.name}"
+                what.isNotEmpty() -> "through the ${bp.name}"
+                else -> "in the ${bp.name}"
+            }
+            val toneWords = listOfNotNull(sides(tight, "tight"), sides(slack, "low tone")).joinToString(", ")
+            listOfNotNull(what.ifEmpty { toneWords.ifEmpty { null } }, where).joinToString(" ") +
+                if (what.isNotEmpty() && toneWords.isNotEmpty()) ", $toneWords" else ""
+        }
 
         fun withTags(name: String, k: String) = name + tags(k).let { if (it.isEmpty()) "" else " (${it.joinToString(", ")})" }
+        fun moved(k: String) = v(k) > 0 || tags(k).isNotEmpty()
         val reduced = listOfNotNull(
-            withTags("back lift", "thliftC").takeIf { lift > 0 || tags("thliftC").isNotEmpty() },
-            withTags("bending to the left", "latflexL").takeIf { bendL > 0 || tags("latflexL").isNotEmpty() },
-            withTags("bending to the right", "latflexR").takeIf { bendR > 0 || tags("latflexR").isNotEmpty() },
-            withTags("pelvic flexion", "pelflexC").takeIf { pel > 0 || tags("pelflexC").isNotEmpty() },
+            withTags("back lift", "thliftC").takeIf { moved("thliftC") },
+            withTags("bending to the left", "latflexL").takeIf { moved("latflexL") },
+            withTags("bending to the right", "latflexR").takeIf { moved("latflexR") },
+            withTags("pelvic flexion", "pelflexC").takeIf { moved("pelflexC") },
         )
-        return "• Back: " + main.replaceFirstChar { it.lowercase() } + change + "." +
-            (if (reduced.isEmpty()) "" else " Reduced: ${oxford(reduced)}.")
+        if (parts.isEmpty() && reduced.isEmpty()) return null
+
+        // change since last visit, over every back score
+        val allKeys = BACK_PARTS.flatMap { bp -> bp.muscles.flatMap { listOf("p_${it}_L", "p_${it}_R") } + bp.spine.map { "p_e_${it}_C" } } + BACK_MOVE_KEYS
+        fun total(m: Map<String, Int>) = allKeys.sumOf { m[it] ?: 0 }
+        val change = if (first) "" else total(c).compareTo(total(prev.s)).let { if (it < 0) " (better than last time)" else if (it > 0) " (worse than last time)" else "" }
+
+        val main = if (parts.isEmpty()) "stiff" else parts.joinToString("; ")
+        return "• Back: $main$change." + (if (reduced.isEmpty()) "" else " Reduced: ${oxford(reduced)}.")
     }
 
     /** Every palpation key with its owner area and side (L, R or C). */
@@ -677,6 +679,7 @@ object Reports {
         val muscles = mutableListOf<String>()
         val settled = mutableListOf<String>()
         for (area in AREA_ORDER + keys.map { it.second }.distinct().filter { it !in AREA_ORDER }) {
+            if (area == "withers") continue  // part of the Back bullet
             if (area == "back") {
                 backBullet(cur, ctx.prev, first)?.let { muscles += it }
                     ?: run { if (!first && backBullet(ctx.prev, ctx.prev, true) != null) settled += area }

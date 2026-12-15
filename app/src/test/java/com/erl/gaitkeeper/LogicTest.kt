@@ -141,8 +141,8 @@ class LogicTest {
         ))
         val owner = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
         assertTrue(owner, owner.contains("Palpation assessment:\n• Shoulder: tender on the left."))
-        assertTrue(owner, owner.contains("• Withers: tender both sides."))
-        assertTrue(owner, owner.contains("• Back: tender mostly toward the right mid and lower back."))
+        assertTrue(owner, owner.contains("• Back: tender on both sides of the withers; tender toward the right mid back; tender mostly toward the right lower back."))
+        assertFalse(owner, owner.contains("• Withers"))
         assertTrue(owner, owner.contains("• Girth area: tender on the left."))
         assertTrue(owner, owner.contains("• Inner thigh muscles: tender on the right."))
         assertTrue(owner, owner.contains("• Hock: stiffness on the left."))
@@ -278,7 +278,7 @@ class LogicTest {
         val clin = Reports.clinical(ctx)
         assertTrue(clin, clin.contains("- Tone: Bilateral caudal trapezius increased tone L>R (2/3, 1/3); Left gluteals reduced tone."))
         val own = Reports.ownerSummary(ctx)
-        assertTrue(own, own.contains("• Withers: tender on the left; tight both sides."))
+        assertTrue(own, own.contains("• Back: tender toward the left withers, tight both sides."))
         assertTrue(own, own.contains("• Hindquarters: low tone on the left."))
     }
 
@@ -417,7 +417,7 @@ class LogicTest {
     @Test fun ownerBackIsOneBullet() {
         val v = Visit(d = "x", s = mapOf("p_thor3_L" to 2, "p_e_t1_C" to 1, "latflexL" to 1, "thliftC" to 1, "tn_p_thor3_L" to 1))
         val o = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
-        assertTrue(o, o.contains("• Back: stiff and tender toward the left mid back; tight on the left. Reduced: back lift and bending to the left."))
+        assertTrue(o, o.contains("• Back: stiff and tender toward the left mid back, tight on the left. Reduced: back lift and bending to the left."))
         assertEquals(o, 1, Regex("Back").findAll(o).count { o.substring(it.range.first - 2, it.range.first) == "• " })
         assertFalse(o, o.contains("Back lift:") || o.contains("bending sideways"))
         // gone since last time
@@ -436,5 +436,11 @@ class LogicTest {
         assertTrue(c, c.contains("with stiffness through the forequarters."))
         val d = own("trotS|LF", "trotS|short stride", x = listOf(Extra("RH", 1, mapOf("short stride" to true))))
         assertTrue(d, d.contains("a shorter stride in the left front and right hind legs"))
+    }
+
+    @Test fun ownerBackNamesEachPart() {
+        val v = Visit(d = "x", s = mapOf("p_e_wi_C" to 1, "p_lumbar_R" to 2, "p_e_lu2_C" to 1, "tn_p_thor3_L" to -1))
+        val o = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
+        assertTrue(o, o.contains("• Back: stiff through the withers; low tone on the left in the mid back; stiff and tender toward the right lower back."))
     }
 }
