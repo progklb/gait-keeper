@@ -550,7 +550,10 @@ object Reports {
         fun tags(k: String) = Cfg.BACK_F.filter { cur.on("$k|$it") }
         fun sides(set: Set<String>, word: String) = when { set.size == 2 -> "$word both sides"; "L" in set -> "$word on the left"; "R" in set -> "$word on the right"; else -> null }
 
-        val parts = partPhrases(cur, BACK_PARTS)
+        // tenderness and tone from the muscles; stiffness from mobilising the spine (ROM), e.g. "stiff on mobilisation of the mid back"
+        val mobilised = BACK_PARTS.filter { bp -> bp.spine.flatMap(::spineKeys).any { v(it) > 0 } }.map { it.name }
+        val parts = partPhrases(cur, BACK_PARTS, withSpine = false) +
+            listOfNotNull(mobilised.takeIf { it.isNotEmpty() }?.let { "stiff on mobilisation of the ${oxford(it)}" })
 
         fun withTags(name: String, k: String) = name + tags(k).let { if (it.isEmpty()) "" else " (${it.joinToString(", ")})" }
         fun moved(k: String) = v(k) > 0 || tags(k).isNotEmpty()
