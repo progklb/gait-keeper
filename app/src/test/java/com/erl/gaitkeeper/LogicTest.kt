@@ -171,11 +171,11 @@ class LogicTest {
     }
 
     @Test fun pronounsFollowSex() {
-        val v = Visit(d = "x", s = mapOf("trotS" to 0))
+        val v = Visit(d = "x", s = mapOf("trotS" to 0, "hockL" to 1))
         fun summary(p: Patient) = Reports.ownerSummary(VisitContext(p, emptyList(), Visit(), v))
-        assertTrue(summary(horse).contains("how she got on"))
-        assertTrue(summary(horse.copy(sex = "gelding")).contains("how he got on"))
-        assertTrue(summary(horse.copy(sex = "")).contains("how they got on"))
+        assertTrue(summary(horse).contains("stiffness mainly in her left hock"))
+        assertTrue(summary(horse.copy(sex = "gelding")).contains("stiffness mainly in his left hock"))
+        assertTrue(summary(horse.copy(sex = "")).contains("stiffness mainly in their left hock"))
         assertEquals(Pronouns.SHE, Pronouns.of(horse.copy(sex = "", breed = "TB mare")))
     }
 
