@@ -669,16 +669,18 @@ object Reports {
         val tot = { o: Map<String, Int> -> listOf("walk", "trotS", "lungeL", "lungeR").sumOf { o[it] ?: 0 } }
         val gd = if (first) 0 else tot(c) - tot(p)
         val lead = when {
-            gd < 0 -> "Good news first: ${pr.poss} movement is looking better than at the last visit."
+            gd < 0 -> "${pr.possCap} movement is looking better than at the last visit."
             gd > 0 -> "${pr.possCap} movement is a little less comfortable than last time, so we’ll keep a close eye on it."
             first -> ""
             else -> "${pr.possCap} movement is much the same as last time."
         }
         val out = mutableListOf(
             "Hi ${ownerFirst ?: "there"},",
-            ("Thanks for having me out to see $name ${if (ctx.late) "on ${cur.d}" else "today (${cur.d})"}. Here’s a quick catch-up on how ${pr.subj} got on. $lead").trim(),
+            "Thanks for having me out to see $name${ctx.today}. Here’s a quick catch-up on how ${pr.subj} got on.",
         )
-        out += "In short: " + overallLine(ctx, name, pr)
+        // "In short" carries the overall picture and every change since last time; filled in once the bullets are built
+        val shortAt = out.size
+        out += ""
         // recent updates, as one line
         cur.ru.trim().replace(Regex("\\s+"), " ").let { ru -> if (ru.isNotEmpty()) out += "Recent updates: " + ru + if (ru.last() in ".!?") "" else "." }
 
@@ -794,7 +796,11 @@ object Reports {
         }
         if (pelvic.isNotEmpty()) muscles += "• Pelvis: I noted the ${oxford(pelvic)}."
         if (muscles.isEmpty()) muscles += "• No muscle tenderness${ctx.today}, which is lovely to see."
-        if (settled.isNotEmpty()) muscles += "• Settled since last time: ${oxford(settled)}."
+        out[shortAt] = "In short: " + listOfNotNull(
+            overallLine(ctx, name, pr),
+            lead.ifEmpty { null },
+            settled.takeIf { it.isNotEmpty() }?.let { "${pr.possCap} ${oxford(it)} ${if (it.size > 1) "have" else "has"} settled since last time." },
+        ).joinToString(" ")
 
         // ---- joints: 1–2 stiffness, 3 reduced flexion, grouped by joint with sides
         val joints = mutableListOf<String>()
@@ -826,9 +832,9 @@ object Reports {
         }
 
         val rcl = recheckLabel(cur.rc)
-        if (cur.pl.isEmpty() && rcl.isEmpty()) out += "What’s next: [add home exercises, rest or work advice and re-check date]"
+        if (cur.pl.isEmpty() && rcl.isEmpty()) out += "Advice going forward: [add home exercises, rest or work advice and re-check date]"
         else {
-            val nx = mutableListOf("What’s next:")
+            val nx = mutableListOf("Advice going forward:")
             cur.pl.forEach { nx += "• " + cur.planLine(it) }
             if (rcl.isNotEmpty()) nx += "I’d like to see $name again around $rcl."
             out += nx.joinToString("\n")

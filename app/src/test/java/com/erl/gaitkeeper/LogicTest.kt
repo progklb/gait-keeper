@@ -200,7 +200,7 @@ class LogicTest {
         assertTrue(clin, clin.contains("- Carrot stretches daily\n- Raised pole work\n- Re-check: Tue 12 Jan"))
         assertFalse(clin.contains("[Add home exercises"))
         val own = Reports.ownerSummary(ctx)
-        assertTrue(own, own.contains("What’s next:\n• Carrot stretches daily\n• Raised pole work\nI’d like to see ${horse.name} again around Tue 12 Jan."))
+        assertTrue(own, own.contains("Advice going forward:\n• Carrot stretches daily\n• Raised pole work\nI’d like to see ${horse.name} again around Tue 12 Jan."))
         val back = Json.visitFromJson(Json.visitToJson(v))
         assertEquals(v.pl, back.pl); assertEquals(v.rc, back.rc)
         val next = carryForward(v, "y")!!
@@ -364,7 +364,7 @@ class LogicTest {
     @Test fun lateVisitReportGivesDateNotToday() {
         val p = Patient(id = "p", name = "Star", sex = "mare")
         val r = Reports.ownerSummary(com.erl.gaitkeeper.logic.VisitContext(p, emptyList(), Visit(), Visit(d = "8 Dec"), late = true))
-        assertTrue(r, r.contains("to see Star on 8 Dec."))
+        assertTrue(r, r.contains("to see Star. Here’s"))
         assertFalse(r, r.contains("today"))
     }
 
@@ -422,7 +422,7 @@ class LogicTest {
         assertFalse(o, o.contains("Back lift:") || o.contains("bending sideways"))
         // gone since last time
         val o2 = Reports.ownerSummary(VisitContext(horse, listOf(v), v, Visit(d = "y")))
-        assertTrue(o2, o2.contains("• Settled since last time: back."))
+        assertTrue(o2, o2.contains("Her back has settled since last time.") && !o2.contains("• Settled"))
     }
 
     @Test fun ownerShortStridePerLeg() {
@@ -455,5 +455,13 @@ class LogicTest {
         val v = Visit(d = "x", s = mapOf("p_e_c12_L" to 1, "p_e_c34_L" to 2, "p_e_c56_L" to 1, "p_e_c56_R" to 1))
         val o = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
         assertTrue(o, o.contains("• Neck: stiff when mobilising the upper and mid neck to the left and the lower neck bilaterally."))
+    }
+
+    @Test fun ownerChangesGoInShort() {
+        val last = Visit(d = "1 Dec", s = mapOf("trotS" to 3, "p_uneck_L" to 1))
+        val o = Reports.ownerSummary(VisitContext(horse, listOf(last), last, Visit(d = "8 Dec", s = mapOf("trotS" to 1))))
+        assertTrue(o, o.contains("Thanks for having me out to see Star today. Here’s a quick catch-up on how she got on.\n\nIn short: "))
+        assertTrue(o, o.contains("Her movement is looking better than at the last visit. Her neck has settled since last time.\n"))
+        assertFalse(o, o.contains("8 Dec") || o.contains("Good news first"))
     }
 }
