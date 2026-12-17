@@ -533,7 +533,12 @@ object Reports {
             val tone = bp.muscles.flatMap { m -> listOf("L", "R").map { sd -> sd to v("tn_p_${m}_$sd") } }
             val tight = tone.filter { it.second > 0 }.map { it.first }.toSet(); val slack = tone.filter { it.second < 0 }.map { it.first }.toSet()
             if (!stiff && !sore && tight.isEmpty() && slack.isEmpty()) return@mapNotNull null
-            val what = listOfNotNull("stiff".takeIf { stiff }, "tender".takeIf { sore }).joinToString(" and ")
+            // tone on the same side(s) as the tenderness joins it: "tender and tight on both sides of the mid back"
+            val tenderSides = setOfNotNull("L".takeIf { l > 0 }, "R".takeIf { r > 0 })
+            val toneWith = when { !sore -> null; tight.isNotEmpty() && tight == tenderSides -> "tight"; slack.isNotEmpty() && slack == tenderSides -> "low in tone"; else -> null }
+            val what = listOfNotNull("stiff".takeIf { stiff }, "tender".takeIf { sore }, toneWith).let {
+                if (it.size > 2) it.dropLast(1).joinToString(", ") + " and " + it.last() else it.joinToString(" and ")
+            }
             val where = when {
                 l > 0 && r > 0 && l == r -> "on both sides of the ${bp.name}"
                 l > 0 && r > 0 -> "on both sides of the ${bp.name}" + moreTo(l, r, if (sore) "tenderness" else "stiffness")
@@ -541,7 +546,9 @@ object Reports {
                 what.isNotEmpty() -> "through the ${bp.name}"
                 else -> "in the ${bp.name}"
             }
-            val toneWords = listOfNotNull(sides(tight, "tight"), sides(slack, "low tone")).joinToString(", ")
+            val toneWords = listOfNotNull(
+                sides(tight, "tight").takeIf { toneWith != "tight" }, sides(slack, "low tone").takeIf { toneWith != "low in tone" },
+            ).joinToString(", ")
             listOfNotNull(what.ifEmpty { toneWords.ifEmpty { null } }, where).joinToString(" ") +
                 if (what.isNotEmpty() && toneWords.isNotEmpty()) ", $toneWords" else ""
         }
@@ -810,16 +817,27 @@ object Reports {
             fun sides(a: Boolean, b: Boolean, word: String) = when {
                 a && b -> "$word both sides"; a -> "$word on the left"; b -> "$word on the right"; else -> null
             }
-            val tone = listOfNotNull(sides(tightL, tightR, "tight"), sides(lowL, lowR, "low tone"))
-            if (now == 0 && tone.isEmpty()) { if (!first && before > 0) settled += area; continue }
+            val toneAll = listOfNotNull(sides(tightL, tightR, "tight"), sides(lowL, lowR, "low tone"))
+            if (now == 0 && toneAll.isEmpty()) { if (!first && before > 0) settled += area; continue }
+            // tone on the same side(s) as the tenderness joins it: "tender and tight on both sides"
+            val joinTone = when {
+                l == 0 && r == 0 -> null
+                tightL == (l > 0) && tightR == (r > 0) -> "tight"
+                lowL == (l > 0) && lowR == (r > 0) -> "low in tone"
+                else -> null
+            }
+            val tender = if (joinTone == null) "tender" else "tender and $joinTone"
             val where = if (now == 0) null else when {
-                l > 0 && r > 0 && l == r -> "tender both sides"
-                l > 0 && r > 0 -> "tender both sides" + moreTo(l, r, "tenderness")
-                l > 0 -> "tender on the left"
-                r > 0 -> "tender on the right"
+                l > 0 && r > 0 -> "$tender on both sides" + moreTo(l, r, "tenderness")
+                l > 0 -> "$tender on the left"
+                r > 0 -> "$tender on the right"
                 else -> "tender"
             }
             val change = if (first || now == 0) "" else if (now < before) " (better than last time)" else if (now > before) " (worse than last time)" else ""
+            val tone = listOfNotNull(
+                sides(tightL, tightR, "tight").takeIf { joinTone != "tight" || now == 0 },
+                sides(lowL, lowR, "low tone").takeIf { joinTone != "low in tone" || now == 0 },
+            )
             muscles += "• $label: " + (listOfNotNull(where?.let { it + change }) + tone).joinToString("; ") + "."
         }
         val jointPalp = Cfg.PJ.flatMap { j ->

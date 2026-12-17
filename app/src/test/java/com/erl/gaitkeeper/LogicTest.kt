@@ -418,7 +418,7 @@ class LogicTest {
     @Test fun ownerBackIsOneBullet() {
         val v = Visit(d = "x", s = mapOf("p_thor3_L" to 2, "p_e_t1_C" to 1, "latflexL" to 1, "thliftC" to 1, "tn_p_thor3_L" to 1))
         val o = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
-        assertTrue(o, o.contains("• Back: tender toward the left mid back, tight on the left; stiff on mobilisation of the mid back. Reduced: back lift and bending to the left."))
+        assertTrue(o, o.contains("• Back: tender and tight toward the left mid back; stiff on mobilisation of the mid back. Reduced: back lift and bending to the left."))
         assertEquals(o, 1, Regex("Back").findAll(o).count { o.substring(it.range.first - 2, it.range.first) == "• " })
         assertFalse(o, o.contains("Back lift:") || o.contains("bending sideways"))
         // gone since last time
@@ -503,11 +503,19 @@ class LogicTest {
             "p_e_c56_L" to 1, "p_e_c56_R" to 2, "latflexL" to 2, "latflexR" to 1, "p_lumbar_L" to 1, "p_lumbar_R" to 3,
         ))
         val o = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
-        assertTrue(o, o.contains("tender both sides, more tenderness to the left"))
+        assertTrue(o, o.contains("tender on both sides, more tenderness to the left"))
         assertTrue(o, o.contains("• Hock: stiffness on both sides, more stiffness to the right."))
         assertTrue(o, o.contains("stiff when mobilising the lower neck bilaterally, more stiffness to the right"))
         assertTrue(o, o.contains("tender on both sides of the lower back, more tenderness to the right"))
         assertTrue(o, o.contains("Reduced: bending to both sides, more stiffness to the left."))
         assertFalse(o, o.contains("worse than right") || o.contains("mostly toward"))
+    }
+
+    @Test fun ownerJoinsToneWithTenderness() {
+        val v = Visit(d = "x", s = mapOf("p_thor3_L" to 1, "p_thor3_R" to 1, "tn_p_thor3_L" to 1, "tn_p_thor3_R" to 1,
+            "p_gluteal_L" to 1, "p_gluteal_R" to 1, "tn_p_gluteal_L" to 1, "tn_p_gluteal_R" to 1))
+        val o = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
+        assertTrue(o, o.contains("• Back: tender and tight on both sides of the mid back."))
+        assertTrue(o, o.contains(": tender and tight on both sides."))
     }
 }
