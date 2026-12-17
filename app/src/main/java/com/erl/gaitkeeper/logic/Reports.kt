@@ -24,6 +24,7 @@ data class VisitContext(
 data class Pronouns(val subj: String, val poss: String, val plural: Boolean) {
     val subjCap get() = subj.replaceFirstChar { it.uppercase() }
     val possCap get() = poss.replaceFirstChar { it.uppercase() }
+    val obj get() = when (subj) { "she" -> "her"; "he" -> "him"; else -> "them" }
     fun v(singular: String, pluralForm: String) = if (plural) pluralForm else singular
 
     companion object {
@@ -74,6 +75,9 @@ fun pattern(cur: Visit, k: String): Pattern? {
         },
     )
 }
+
+/** Which way the hindquarter drifts on a gait row: "left", "right" or "" when not given. */
+fun driftSide(cur: Visit, row: String): String = cur.pc["$row|drift"].orEmpty()
 
 /** Leg findings shown for a gait row: dishing only for forelimbs, hock wobble only for hindlimbs. Rein back has its own list. */
 fun gaitFindings(cur: Visit, k: String): List<String> {
@@ -260,6 +264,7 @@ object Reports {
         for (g in Cfg.GR) {
             val limbs = Cfg.LIMB_KEYS.filter { cur.on("${g.key}|$it") }
             val obs = ((g.obs ?: Cfg.OBS) + listOf("dishing", "hock wobble")).filter { cur.on("${g.key}|$it") }
+                .map { o -> if (o == "drifting" && driftSide(cur, g.key).isNotEmpty()) "drifting (hindquarter to the ${driftSide(cur, g.key)})" else o }
             val extras = cur.x[g.key].orEmpty().filter { e -> e.l.isNotEmpty() && (e.s != null || e.f.any { it.value }) }.map { e ->
                 val f = e.f.filterValues { it }.keys
                 "${e.l}${if (e.s != null) " ${e.s}/5" else ""}" + if (f.isNotEmpty()) " (${f.joinToString(", ")})" else ""
@@ -397,7 +402,7 @@ object Reports {
         "head nod" to "a head nod", "hip hike" to "a hip that lifts higher on one side",
         "short stride" to "a shorter stride", "toe drag" to "some toe dragging",
         "plaiting" to "plaiting (placing one foot in front of the other)",
-        "drifting" to "some drifting off the line",
+        "drifting" to "a tendency to drift the hindquarter",
         "wide hoof placement" to "hooves placed wider apart than usual",
         "dishing" to "some dishing of the front foot", "hock wobble" to "a wobble at the hock",
         "high head carriage" to "a high head carriage", "low head carriage" to "a low head carriage",
@@ -726,7 +731,11 @@ object Reports {
             val seen = mutableListOf<String>()
             (((g.obs ?: Cfg.OBS) + listOf("dishing", "hock wobble")).filter { cur.on("${g.key}|$it") } +
                 cur.x[g.key].orEmpty().flatMap { e -> e.f.filterValues { it }.keys }).forEach { o ->
-                val m = if (o == "short stride") shortStride(cur, g.key) else OF[o] ?: o
+                val m = when (o) {
+                    "short stride" -> shortStride(cur, g.key)
+                    "drifting" -> "${pr.obj} tending to drift the hindquarter" + driftSide(cur, g.key).let { if (it.isEmpty()) "" else " to the $it" }
+                    else -> OF[o] ?: o
+                }
                 if (m !in seen) seen += m
             }
             if (byTerm.isEmpty() && seen.isNotEmpty()) {

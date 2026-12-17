@@ -180,6 +180,12 @@ private fun GaitRowCard(vm: AppViewModel, g: Cfg.GaitRow, isFolded: Boolean, set
                 if (needsLimb) {
                     StepLabel("General findings", "No leg needed.")
                     ChipFlow(Cfg.GENERAL_OBS, { cur.on("${g.key}|$it") }, { vm.toggleTag("${g.key}|$it") })
+                    AnimatedVisibility(cur.on("${g.key}|drifting")) {
+                        Column {
+                            StepLabel("Drifting the hindquarter to")
+                            Toggle(listOf("left" to "Left", "right" to "Right"), cur.pc["${g.key}|drift"].orEmpty(), { vm.togglePace("${g.key}|drift", it) })
+                        }
+                    }
                 }
                 StepLabel(if (needsLimb) "Leg findings" else "Findings", if (needsLimb && !hasLimb) "Pick a leg first." else null)
                 ChipFlow(

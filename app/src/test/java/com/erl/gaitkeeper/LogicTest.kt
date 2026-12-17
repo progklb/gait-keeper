@@ -482,7 +482,11 @@ class LogicTest {
         assertFalse(gaitFindings(Visit(), "trotS").any { it in Cfg.GENERAL_OBS })
         val v = Visit(d = "x", t = mapOf("trotS|drifting" to true))
         val o = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
-        assertTrue(o, o.contains("some drifting off the line"))
+        assertTrue(o, o.contains("I noticed her tending to drift the hindquarter."))
+        val left = v.copy(pc = mapOf("trotS|drift" to "left"))
+        val o2 = Reports.ownerSummary(VisitContext(horse.copy(sex = "gelding"), emptyList(), Visit(), left))
+        assertTrue(o2, o2.contains("I noticed him tending to drift the hindquarter to the left."))
+        assertTrue(Reports.clinical(VisitContext(horse, emptyList(), Visit(), left)).contains("drifting (hindquarter to the left)"))
         assertTrue(Reports.clinical(VisitContext(horse, emptyList(), Visit(), v)).contains("drifting"))
     }
 }
