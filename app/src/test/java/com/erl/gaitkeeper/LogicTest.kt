@@ -12,6 +12,7 @@ import com.erl.gaitkeeper.logic.Reports
 import com.erl.gaitkeeper.logic.Trends
 import com.erl.gaitkeeper.logic.VisitContext
 import com.erl.gaitkeeper.logic.gaitFindings
+import com.erl.gaitkeeper.data.Cfg
 import com.erl.gaitkeeper.logic.pattern
 import com.erl.gaitkeeper.Trend
 import com.erl.gaitkeeper.badness
@@ -244,7 +245,7 @@ class LogicTest {
         val o = Json.visitToJson(Visit(t = mapOf("walk|narrow hoof placement" to true)))
         val v = Json.visitFromJson(o)
         assertTrue(v.on("walk|plaiting"))
-        assertTrue("plaiting" in com.erl.gaitkeeper.logic.gaitFindings(Visit(), "trotS"))
+        assertTrue("plaiting" in Cfg.GENERAL_OBS)
         assertFalse("narrow hoof placement" in com.erl.gaitkeeper.logic.gaitFindings(Visit(), "lungeL"))
     }
 
@@ -474,5 +475,14 @@ class LogicTest {
         assertTrue(sum.toString(), sum["Key findings"]!!.first().startsWith("Overall lameness improved since last visit"))
         assertEquals(listOf("Massage."), sum["Treatment"])
         assertTrue(Reports.lastVisitSummary(horse.copy(visits = emptyList())).isEmpty())
+    }
+
+    @Test fun driftingIsAGeneralGaitFinding() {
+        assertTrue("drifting" in Cfg.GENERAL_OBS && "drifting" in Cfg.NO_LIMB_OBS)
+        assertFalse(gaitFindings(Visit(), "trotS").any { it in Cfg.GENERAL_OBS })
+        val v = Visit(d = "x", t = mapOf("trotS|drifting" to true))
+        val o = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
+        assertTrue(o, o.contains("some drifting off the line"))
+        assertTrue(Reports.clinical(VisitContext(horse, emptyList(), Visit(), v)).contains("drifting"))
     }
 }

@@ -177,10 +177,14 @@ private fun GaitRowCard(vm: AppViewModel, g: Cfg.GaitRow, isFolded: Boolean, set
                     labels = listOf("0 Sound", "1", "2", "3", "4", "5"),
                     isEnabled = { it == 0 || hasLimb },
                 )
-                StepLabel("Findings", if (needsLimb && !hasLimb) "Plaiting, dishing, head carriage and holds back rigid don’t need a leg." else null)
+                if (needsLimb) {
+                    StepLabel("General findings", "No leg needed.")
+                    ChipFlow(Cfg.GENERAL_OBS, { cur.on("${g.key}|$it") }, { vm.toggleTag("${g.key}|$it") })
+                }
+                StepLabel(if (needsLimb) "Leg findings" else "Findings", if (needsLimb && !hasLimb) "Pick a leg first." else null)
                 ChipFlow(
                     gaitFindings(cur, g.key), { cur.on("${g.key}|$it") }, { vm.toggleTag("${g.key}|$it") },
-                    { !needsLimb || hasLimb || it in Cfg.NO_LIMB_OBS || cur.on("${g.key}|$it") },
+                    { !needsLimb || hasLimb || cur.on("${g.key}|$it") },
                 )
 
                 cur.x[g.key].orEmpty().forEachIndexed { i, e ->
@@ -200,9 +204,11 @@ private fun GaitRowCard(vm: AppViewModel, g: Cfg.GaitRow, isFolded: Boolean, set
                         }
                         StepLabel("Grade")
                         ScoreRow(e.s, 5, { vm.setExtraScore(g.key, i, it) }, labels = listOf("0 Sound", "1", "2", "3", "4", "5"), isEnabled = { it == 0 || e.l.isNotEmpty() })
-                        StepLabel("Findings")
+                        StepLabel(if (g.key == "rein") "Findings" else "Leg findings")
                         ChipFlow(
-                            extraFindings(g.key, e.l), { e.f[it] == true }, { vm.toggleExtraFinding(g.key, i, it) },
+                            // general findings ticked here on older visits stay visible so they can be unticked
+                            extraFindings(g.key, e.l) + Cfg.GENERAL_OBS.filter { e.f[it] == true && g.key != "rein" },
+                            { e.f[it] == true }, { vm.toggleExtraFinding(g.key, i, it) },
                             { g.key == "rein" || e.l.isNotEmpty() || it in Cfg.NO_LIMB_OBS || e.f[it] == true },
                         )
                     }

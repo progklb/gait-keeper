@@ -75,10 +75,10 @@ fun pattern(cur: Visit, k: String): Pattern? {
     )
 }
 
-/** Observation chips shown for a gait row: dishing only for forelimbs, hock wobble only for hindlimbs. */
+/** Leg findings shown for a gait row: dishing only for forelimbs, hock wobble only for hindlimbs. Rein back has its own list. */
 fun gaitFindings(cur: Visit, k: String): List<String> {
     val row = Cfg.GR.first { it.key == k }
-    val base = row.obs ?: Cfg.OBS
+    val base = row.obs ?: Cfg.LIMB_OBS
     if (k == "rein") return base
     val f = listOf("LF", "RF").any { cur.on("$k|$it") }
     val h = listOf("LH", "RH").any { cur.on("$k|$it") }
@@ -87,7 +87,7 @@ fun gaitFindings(cur: Visit, k: String): List<String> {
 
 fun extraFindings(k: String, limb: String): List<String> {
     val row = Cfg.GR.first { it.key == k }
-    val base = row.obs ?: Cfg.OBS
+    val base = row.obs ?: Cfg.LIMB_OBS
     if (k == "rein") return base
     val fore = limb.length == 2 && limb[1] == 'F'
     val hind = limb.length == 2 && limb[1] == 'H'
@@ -397,6 +397,7 @@ object Reports {
         "head nod" to "a head nod", "hip hike" to "a hip that lifts higher on one side",
         "short stride" to "a shorter stride", "toe drag" to "some toe dragging",
         "plaiting" to "plaiting (placing one foot in front of the other)",
+        "drifting" to "some drifting off the line",
         "wide hoof placement" to "hooves placed wider apart than usual",
         "dishing" to "some dishing of the front foot", "hock wobble" to "a wobble at the hock",
         "high head carriage" to "a high head carriage", "low head carriage" to "a low head carriage",
