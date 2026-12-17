@@ -496,6 +496,9 @@ object Reports {
         "curb" to "swelling at the back of the hock (curb)", "windgalls" to "soft swellings (windgalls)",
     )
 
+    /** ", more stiffness to the left" (or tenderness) when one side is graded at least one higher; "" otherwise. */
+    private fun moreTo(l: Int, r: Int, what: String) = if (l > 0 && r > 0 && l != r) ", more $what to the ${if (l > r) "left" else "right"}" else ""
+
     /** Parts of the back for the owner: muscles (left/right) and spinal segments (central) in each. */
     private class BackPart(val name: String, val muscles: List<String>, val spine: List<String>)
     private val BACK_PARTS = listOf(
@@ -533,7 +536,8 @@ object Reports {
             val what = listOfNotNull("stiff".takeIf { stiff }, "tender".takeIf { sore }).joinToString(" and ")
             val where = when {
                 l > 0 && r > 0 && l == r -> "on both sides of the ${bp.name}"
-                l > 0 || r > 0 -> (if (l > 0 && r > 0) "mostly " else "") + "toward the ${if (l > r) "left" else "right"} ${bp.name}"
+                l > 0 && r > 0 -> "on both sides of the ${bp.name}" + moreTo(l, r, if (sore) "tenderness" else "stiffness")
+                l > 0 || r > 0 -> "toward the ${if (l > r) "left" else "right"} ${bp.name}"
                 what.isNotEmpty() -> "through the ${bp.name}"
                 else -> "in the ${bp.name}"
             }
@@ -550,8 +554,9 @@ object Reports {
         fun v(k: String) = cur.s[k] ?: 0
         val bySide = linkedMapOf<String, MutableList<String>>()
         NECK_PARTS.forEach { bp ->
-            val l = bp.spine.any { v("p_e_${it}_L") > 0 }; val r = bp.spine.any { v("p_e_${it}_R") > 0 }
-            val way = when { l && r -> "bilaterally"; l -> "to the left"; r -> "to the right"; else -> return@forEach }
+            val lg = bp.spine.maxOf { v("p_e_${it}_L") }; val rg = bp.spine.maxOf { v("p_e_${it}_R") }
+            val l = lg > 0; val r = rg > 0
+            val way = when { l && r -> "bilaterally" + moreTo(lg, rg, "stiffness"); l -> "to the left"; r -> "to the right"; else -> return@forEach }
             bySide.getOrPut(way) { mutableListOf() } += bp.name.removeSuffix(" neck")
         }
         val mobilising = bySide.entries.map { (way, names) -> "the ${oxford(names)} neck $way" }
@@ -587,8 +592,13 @@ object Reports {
         fun moved(k: String) = v(k) > 0 || tags(k).isNotEmpty()
         val reduced = listOfNotNull(
             withTags("back lift", "thliftC").takeIf { moved("thliftC") },
-            withTags("bending to the left", "latflexL").takeIf { moved("latflexL") },
-            withTags("bending to the right", "latflexR").takeIf { moved("latflexR") },
+            *(if (moved("latflexL") && moved("latflexR"))
+                arrayOf("bending to both sides" + (tags("latflexL") + tags("latflexR")).distinct().let { if (it.isEmpty()) "" else " (${it.joinToString(", ")})" } +
+                    moreTo(v("latflexL"), v("latflexR"), "stiffness"))
+            else arrayOf(
+                withTags("bending to the left", "latflexL").takeIf { moved("latflexL") },
+                withTags("bending to the right", "latflexR").takeIf { moved("latflexR") },
+            )),
             withTags("pelvic flexion", "pelflexC").takeIf { moved("pelflexC") },
         )
         if (parts.isEmpty() && reduced.isEmpty()) return null
@@ -804,7 +814,7 @@ object Reports {
             if (now == 0 && tone.isEmpty()) { if (!first && before > 0) settled += area; continue }
             val where = if (now == 0) null else when {
                 l > 0 && r > 0 && l == r -> "tender both sides"
-                l > 0 && r > 0 -> "tender both sides, ${if (r > l) "right worse than left" else "left worse than right"}"
+                l > 0 && r > 0 -> "tender both sides" + moreTo(l, r, "tenderness")
                 l > 0 -> "tender on the left"
                 r > 0 -> "tender on the right"
                 else -> "tender"
@@ -841,7 +851,7 @@ object Reports {
             val l = v(j.key + "L"); val r = v(j.key + "R")
             if (l == 0 && r == 0 || j.key == "latflex") return@forEach  // sideways bending is in the Back bullet
             val where = when {
-                l > 0 && r > 0 && romWord(l) == romWord(r) -> "${romWord(l)} on both sides"
+                l > 0 && r > 0 && romWord(l) == romWord(r) -> "${romWord(l)} on both sides" + moreTo(l, r, "stiffness")
                 l > 0 && r > 0 -> "${romWord(l)} on the left, ${romWord(r)} on the right"
                 l > 0 -> "${romWord(l)} on the left"
                 else -> "${romWord(r)} on the right"

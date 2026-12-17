@@ -142,7 +142,7 @@ class LogicTest {
         ))
         val owner = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
         assertTrue(owner, owner.contains("Palpation assessment:\n• Shoulder: tender on the left."))
-        assertTrue(owner, owner.contains("• Back: tender on both sides of the withers; tender toward the right mid back; tender mostly toward the right lower back."))
+        assertTrue(owner, owner.contains("• Back: tender on both sides of the withers; tender toward the right mid back; tender on both sides of the lower back, more tenderness to the right."))
         assertFalse(owner, owner.contains("• Withers"))
         assertTrue(owner, owner.contains("• Girth area: tender on the left."))
         assertTrue(owner, owner.contains("• Inner thigh muscles: tender on the right."))
@@ -495,5 +495,19 @@ class LogicTest {
         val o = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
         assertTrue(o, o.contains("• Trot in a straight line: stiffness, with her tending to drift the hindquarter to the right."))
         assertFalse(o, o.contains("no single leg"))
+    }
+
+    @Test fun ownerSaysWhichSideHasMore() {
+        val v = Visit(d = "x", s = mapOf(
+            "p_gluteal_L" to 2, "p_gluteal_R" to 1, "hockL" to 1, "hockR" to 2,
+            "p_e_c56_L" to 1, "p_e_c56_R" to 2, "latflexL" to 2, "latflexR" to 1, "p_lumbar_L" to 1, "p_lumbar_R" to 3,
+        ))
+        val o = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
+        assertTrue(o, o.contains("tender both sides, more tenderness to the left"))
+        assertTrue(o, o.contains("• Hock: stiffness on both sides, more stiffness to the right."))
+        assertTrue(o, o.contains("stiff when mobilising the lower neck bilaterally, more stiffness to the right"))
+        assertTrue(o, o.contains("tender on both sides of the lower back, more tenderness to the right"))
+        assertTrue(o, o.contains("Reduced: bending to both sides, more stiffness to the left."))
+        assertFalse(o, o.contains("worse than right") || o.contains("mostly toward"))
     }
 }
