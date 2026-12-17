@@ -489,4 +489,11 @@ class LogicTest {
         assertTrue(Reports.clinical(VisitContext(horse, emptyList(), Visit(), left)).contains("drifting (hindquarter to the left)"))
         assertTrue(Reports.clinical(VisitContext(horse, emptyList(), Visit(), v)).contains("drifting"))
     }
+
+    @Test fun ownerGaitWithoutLegSaysNoMore() {
+        val v = Visit(d = "x", s = mapOf("trotS" to 2), t = mapOf("trotS|drifting" to true), pc = mapOf("trotS|drift" to "right"))
+        val o = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
+        assertTrue(o, o.contains("• Trot in a straight line: stiffness, with her tending to drift the hindquarter to the right."))
+        assertFalse(o, o.contains("no single leg"))
+    }
 }

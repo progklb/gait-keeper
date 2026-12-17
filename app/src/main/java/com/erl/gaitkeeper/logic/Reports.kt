@@ -750,7 +750,7 @@ object Reports {
                 continue
             }
             val pace = cur.pc[g.key].orEmpty().let { if (it.isNotEmpty()) " (at $it)" else "" }
-            val what = byTerm.entries.joinToString("; ") { (t, l) -> if (l.isEmpty()) "$t, no single leg picked out" else "$t in the ${legs(l)}" }
+            val what = byTerm.entries.joinToString("; ") { (t, l) -> if (l.isEmpty()) t else "$t in the ${legs(l)}" }
             gait += "• $label$pace: $what" + (if (seen.isNotEmpty()) ", with ${oxford(seen)}" else "") + "."
         }
         if (sound.isNotEmpty()) gait += "• Now sound: ${oxford(sound)} (improved since last time)."
