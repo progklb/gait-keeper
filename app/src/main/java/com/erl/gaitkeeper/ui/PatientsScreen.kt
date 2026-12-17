@@ -186,7 +186,7 @@ private fun SavedPatients(vm: AppViewModel) {
 private fun PatientRow(vm: AppViewModel, p: Patient, onEdit: () -> Unit) {
     val n = p.visits.size
     val confirming = vm.confirmDelete == p.id
-    var open by rememberSaveable(p.id) { mutableStateOf(false) }
+    var open by remember(p.id) { mutableStateOf(false) }  // collapsed again whenever the list is shown afresh
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         // tapping the horse's name and details shows a quick physio summary of the last visit
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = n > 0) { open = !open }) {
