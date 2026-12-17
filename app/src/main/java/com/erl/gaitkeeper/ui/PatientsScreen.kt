@@ -53,6 +53,8 @@ import com.erl.gaitkeeper.data.visitDay
 import com.erl.gaitkeeper.data.recheckLabel
 import com.erl.gaitkeeper.logic.Progress
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import com.erl.gaitkeeper.logic.Reports
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
@@ -184,7 +186,10 @@ private fun SavedPatients(vm: AppViewModel) {
 private fun PatientRow(vm: AppViewModel, p: Patient, onEdit: () -> Unit) {
     val n = p.visits.size
     val confirming = vm.confirmDelete == p.id
+    var open by rememberSaveable(p.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+        // tapping the horse's name and details shows a quick physio summary of the last visit
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = n > 0) { open = !open }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(p.name, style = MaterialTheme.typography.titleMedium)
             val streak = Progress.mendStreak(p.visits)
@@ -200,6 +205,15 @@ private fun PatientRow(vm: AppViewModel, p: Patient, onEdit: () -> Unit) {
         val sub = listOf(p.details, if (p.owner.isNotBlank()) "Owner: ${p.owner}" else "").filter { it.isNotEmpty() }.joinToString(" · ")
         if (sub.isNotEmpty()) Muted(sub)
         Muted("$n visit${if (n == 1) "" else "s"}${if (n > 0) " · last ${p.visits.last().d}" else ""}")
+        if (n > 0) Text(
+            if (open) "Hide last visit summary ▴" else "Last visit summary ▾",
+            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        }
+        AnimatedVisibility(open && n > 0, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            LastVisitSummary(p)
+        }
         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             // a visit already saved today is most likely being added to, so that comes first
             val last = p.visits.lastOrNull()
@@ -212,6 +226,25 @@ private fun PatientRow(vm: AppViewModel, p: Patient, onEdit: () -> Unit) {
             AnimatedContent(confirming, transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(150)) }, label = "del") { c ->
                 if (c) Button({ vm.requestDelete(p.id) }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("Tap again to delete") }
                 else OutlinedButton({ vm.requestDelete(p.id) }) { Text("Delete") }
+            }
+        }
+    }
+}
+
+/** Physio summary of the most recent visit: recent updates, key findings, treatment and plan. */
+@Composable
+private fun LastVisitSummary(p: Patient) {
+    val sections = remember(p.visits) { Reports.lastVisitSummary(p) }
+    Column(
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Last visit · ${p.visits.last().d}", fontWeight = FontWeight.SemiBold)
+        sections.forEach { (title, lines) ->
+            Column {
+                Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                lines.forEach { Text("• $it", fontSize = 14.sp) }
             }
         }
     }

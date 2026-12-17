@@ -464,4 +464,15 @@ class LogicTest {
         assertTrue(o, o.contains("Her movement is looking better than at the last visit. Her neck has settled since last time.\n"))
         assertFalse(o, o.contains("8 Dec") || o.contains("Good news first"))
     }
+
+    @Test fun lastVisitSummaryForPatientsList() {
+        val v1 = Visit(d = "1 Dec", s = mapOf("trotS" to 3))
+        val v2 = Visit(d = "8 Dec", s = mapOf("trotS" to 2), m = listOf("Massage"), ru = "Slipped at a show.")
+        val sum = Reports.lastVisitSummary(horse.copy(visits = listOf(v1, v2))).toMap()
+        assertEquals(listOf("Recent updates", "Key findings", "Treatment", "Plan").filter { it != "Plan" }, sum.keys.toList())
+        assertEquals(listOf("Slipped at a show."), sum["Recent updates"])
+        assertTrue(sum.toString(), sum["Key findings"]!!.first().startsWith("Overall lameness improved since last visit"))
+        assertEquals(listOf("Massage."), sum["Treatment"])
+        assertTrue(Reports.lastVisitSummary(horse.copy(visits = emptyList())).isEmpty())
+    }
 }

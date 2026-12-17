@@ -107,6 +107,28 @@ object Reports {
      * Condensed clinical report for vets: key findings first, then one line per gait row
      * that showed something, and palpation / ROM grouped onto a few lines.
      */
+    /**
+     * A quick physio summary of [p]'s most recent visit, for the patients list: its date, then the
+     * recent updates, key findings, treatment and plan sections of the physio report. Empty with no visits.
+     */
+    fun lastVisitSummary(p: Patient): List<Pair<String, List<String>>> {
+        val last = p.visits.lastOrNull() ?: return emptyList()
+        val earlier = p.visits.dropLast(1)
+        val text = clinical(VisitContext(p, earlier, earlier.lastOrNull() ?: Visit(), last, late = true))
+        val want = mapOf("RECENT UPDATES" to "Recent updates", "KEY FINDINGS" to "Key findings", "TREATMENT" to "Treatment", "PLAN" to "Plan")
+        val out = mutableListOf<Pair<String, List<String>>>()
+        var cur: MutableList<String>? = null
+        for (line in text.lines()) {
+            val t = line.trim()
+            if (t.isEmpty()) { cur = null; continue }
+            val title = want[t]
+            if (title != null) { cur = mutableListOf<String>().also { out += title to it }; continue }
+            if (t == t.uppercase() && t.any { it.isLetter() } && !t.startsWith("-")) { cur = null; continue }
+            cur?.let { if (!t.startsWith("[")) it += t.removePrefix("- ") }
+        }
+        return out.filter { it.second.isNotEmpty() }
+    }
+
     fun clinical(ctx: VisitContext): String {
         val cur = ctx.cur
         val c = cur.s
