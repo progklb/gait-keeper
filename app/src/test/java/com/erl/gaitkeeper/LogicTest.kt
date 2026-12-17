@@ -523,8 +523,8 @@ class LogicTest {
         val v = Visit(d = "x", s = mapOf("fetHR" to 1, "hockL" to 1, "hockR" to 2), t = mapOf("pj_fetH_R|effusion" to true, "pj_hock_L|heat" to true))
         val o = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
         assertTrue(o, o.contains("• Right hind fetlock: " ))
-        assertTrue(o, Regex("• Right hind fetlock: [^\\n]+ and stiffness\\.").containsMatchIn(o))
+        assertTrue(o, Regex("• Right hind fetlock: stiffness and [^\\n]+\\.").containsMatchIn(o))
         assertFalse(o, o.contains("• Hind fetlock"))
-        assertTrue(o, Regex("• Hock: [^\\n]+ on the left; stiffness on both sides, more stiffness to the right\\.").containsMatchIn(o))
+        assertTrue(o, Regex("• Hock: stiffness on both sides, more stiffness to the right; [^\\n]+ on the left\\.").containsMatchIn(o))
     }
 }

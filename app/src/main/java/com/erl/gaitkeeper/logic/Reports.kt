@@ -872,23 +872,23 @@ object Reports {
             if (left != right) {
                 // one side only: name it in the heading, everything in one sentence
                 val (t, g, sd) = if (left) Triple(pl, l, "Left") else Triple(pr, r, "Right")
-                val what = listOfNotNull(t.takeIf { it.isNotEmpty() }?.let(::words), romWord(g).takeIf { g > 0 })
+                val what = listOfNotNull(romWord(g).takeIf { g > 0 }, t.takeIf { it.isNotEmpty() }?.let(::words))
                 joints += "• $sd $name: ${what.joinToString(" and ")}."
                 return@forEach
             }
             val parts = mutableListOf<String>()
             when {
-                pl.isNotEmpty() && pl == pr -> parts += "${words(pl)} on both sides"
-                else -> {
-                    if (pl.isNotEmpty()) parts += "${words(pl)} on the left"
-                    if (pr.isNotEmpty()) parts += "${words(pr)} on the right"
-                }
-            }
-            when {
                 l > 0 && r > 0 && romWord(l) == romWord(r) -> parts += "${romWord(l)} on both sides" + moreTo(l, r, "stiffness")
                 else -> {
                     if (l > 0) parts += "${romWord(l)} on the left"
                     if (r > 0) parts += "${romWord(r)} on the right"
+                }
+            }
+            when {
+                pl.isNotEmpty() && pl == pr -> parts += "${words(pl)} on both sides"
+                else -> {
+                    if (pl.isNotEmpty()) parts += "${words(pl)} on the left"
+                    if (pr.isNotEmpty()) parts += "${words(pr)} on the right"
                 }
             }
             joints += "• ${name.replaceFirstChar { it.uppercase() }}: ${parts.joinToString("; ")}."
