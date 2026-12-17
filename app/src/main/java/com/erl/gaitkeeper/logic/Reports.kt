@@ -840,13 +840,6 @@ object Reports {
             )
             muscles += "• $label: " + (listOfNotNull(where?.let { it + change }) + tone).joinToString("; ") + "."
         }
-        val jointPalp = Cfg.PJ.flatMap { j ->
-            val l = jointTags(cur, j.key, "L"); val r = jointTags(cur, j.key, "R")
-            val name = JOINT_NAME.getValue(j.key)
-            fun words(t: List<String>) = t.map { JOINT_FINDING[it] ?: it }.distinct().let { w -> if (w.size > 1) w.dropLast(1).joinToString(", ") + " and " + w.last() else w[0] }
-            if (l.isNotEmpty() && l == r) listOf("• ${name.replaceFirstChar { it.uppercase() }} (both sides): ${words(l)}.")
-            else listOf("Left" to l, "Right" to r).filter { it.second.isNotEmpty() }.map { (sd, t) -> "• $sd $name: ${words(t)}." }
-        }
         val pelvic = mutableListOf<String>()
         Cfg.EPAX.filter { it.tags != null }.forEach { r ->
             r.sides.forEach { sd ->
@@ -862,22 +855,46 @@ object Reports {
             settled.takeIf { it.isNotEmpty() }?.let { "${pr.possCap} ${oxford(it)} ${if (it.size > 1) "have" else "has"} settled since last time." },
         ).joinToString(" ")
 
-        // ---- joints: 1–2 stiffness, 3 reduced flexion, grouped by joint with sides
+        // ---- joints: palpation findings and range of motion (1–2 stiffness, 3 reduced flexion) in one bullet per joint,
+        // e.g. "• Right hind fetlock: swelling around the joint and stiffness."
         val joints = mutableListOf<String>()
         fun romWord(g: Int) = if (g >= 3) "reduced flexion" else "stiffness"
+        fun words(t: List<String>) = t.map { JOINT_FINDING[it] ?: it }.distinct().let { w -> if (w.size > 1) w.dropLast(1).joinToString(", ") + " and " + w.last() else w[0] }
         Cfg.JOINTS.forEach { j ->
+            if (j.key == "latflex") return@forEach  // sideways bending is in the Back bullet
+            val name = JOINT_NAME[j.key] ?: j.label.lowercase()
+            val palp = Cfg.PJ.any { it.key == j.key }
+            val pl = if (palp) jointTags(cur, j.key, "L") else emptyList()
+            val pr = if (palp) jointTags(cur, j.key, "R") else emptyList()
             val l = v(j.key + "L"); val r = v(j.key + "R")
-            if (l == 0 && r == 0 || j.key == "latflex") return@forEach  // sideways bending is in the Back bullet
-            val where = when {
-                l > 0 && r > 0 && romWord(l) == romWord(r) -> "${romWord(l)} on both sides" + moreTo(l, r, "stiffness")
-                l > 0 && r > 0 -> "${romWord(l)} on the left, ${romWord(r)} on the right"
-                l > 0 -> "${romWord(l)} on the left"
-                else -> "${romWord(r)} on the right"
+            if (pl.isEmpty() && pr.isEmpty() && l == 0 && r == 0) return@forEach
+            val left = pl.isNotEmpty() || l > 0; val right = pr.isNotEmpty() || r > 0
+            if (left != right) {
+                // one side only: name it in the heading, everything in one sentence
+                val (t, g, sd) = if (left) Triple(pl, l, "Left") else Triple(pr, r, "Right")
+                val what = listOfNotNull(t.takeIf { it.isNotEmpty() }?.let(::words), romWord(g).takeIf { g > 0 })
+                joints += "• $sd $name: ${what.joinToString(" and ")}."
+                return@forEach
             }
-            joints += "• ${(JOINT_NAME[j.key] ?: j.label).replaceFirstChar { it.uppercase() }}: $where."
+            val parts = mutableListOf<String>()
+            when {
+                pl.isNotEmpty() && pl == pr -> parts += "${words(pl)} on both sides"
+                else -> {
+                    if (pl.isNotEmpty()) parts += "${words(pl)} on the left"
+                    if (pr.isNotEmpty()) parts += "${words(pr)} on the right"
+                }
+            }
+            when {
+                l > 0 && r > 0 && romWord(l) == romWord(r) -> parts += "${romWord(l)} on both sides" + moreTo(l, r, "stiffness")
+                else -> {
+                    if (l > 0) parts += "${romWord(l)} on the left"
+                    if (r > 0) parts += "${romWord(r)} on the right"
+                }
+            }
+            joints += "• ${name.replaceFirstChar { it.uppercase() }}: ${parts.joinToString("; ")}."
         }
         if (!neckInBullet) neckBend?.let { joints += "• Neck bend: $it." }
-        out += "Palpation assessment:\n" + (muscles + jointPalp + joints).joinToString("\n")
+        out += "Palpation assessment:\n" + (muscles + joints).joinToString("\n")
 
         // ---- tendons stay conversational
         val tend = Cfg.LIMBS.flatMap { l -> Cfg.TS.map { s -> "p_t_${l.key}_${s.key}" to "${l.label.lowercase()} ${s.short}" } }

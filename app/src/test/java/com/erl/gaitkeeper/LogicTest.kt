@@ -130,9 +130,9 @@ class LogicTest {
     @Test fun ownerJointWording() {
         val v = Visit(d = "x", s = mapOf("hockL" to 1, "hockR" to 3, "stifleL" to 2, "stifleR" to 2, "carpusR" to 3))
         val owner = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
-        assertTrue(owner, owner.contains("• Hock: stiffness on the left, reduced flexion on the right."))
+        assertTrue(owner, owner.contains("• Hock: stiffness on the left; reduced flexion on the right."))
         assertTrue(owner, owner.contains("• Stifle: stiffness on both sides."))
-        assertTrue(owner, owner.contains("• Knee: reduced flexion on the right."))
+        assertTrue(owner, owner.contains("• Right knee: reduced flexion."))
     }
 
     @Test fun ownerPalpationUsesPlainAreas() {
@@ -146,7 +146,7 @@ class LogicTest {
         assertFalse(owner, owner.contains("• Withers"))
         assertTrue(owner, owner.contains("• Girth area: tender on the left."))
         assertTrue(owner, owner.contains("• Inner thigh muscles: tender on the right."))
-        assertTrue(owner, owner.contains("• Hock: stiffness on the left."))
+        assertTrue(owner, owner.contains("• Left hock: stiffness."))
         assertFalse(owner.contains("Triceps")); assertFalse(owner.contains("epaxial"))
     }
 
@@ -385,7 +385,7 @@ class LogicTest {
     @Test fun neckBendIsAPalpationBullet() {
         fun own(l: Int, r: Int) = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), Visit(d = "x", s = mapOf("cervL" to l, "cervR" to r, "hockL" to 1))))
         val a = own(3, 1)
-        assertTrue(a, a.contains("Hock: stiffness on the left.\n• Neck bend: struggles more to the right than the left.\n\n"))
+        assertTrue(a, a.contains("Left hock: stiffness.\n• Neck bend: struggles more to the right than the left.\n\n"))
         assertTrue(own(1, 2).contains("• Neck bend: struggles more to the left than the right."))
         assertTrue(own(2, 2).contains("• Neck bend: slightly restricted on both sides."))
         assertTrue(own(1, 1).contains("• Neck bend: restricted on both sides."))
@@ -402,7 +402,7 @@ class LogicTest {
         assertFalse(c, c.contains("No significant findings"))
         val o = Reports.ownerSummary(ctx)
         assertTrue(o, o.contains("• Left hock: joint swelling and warmth."))
-        assertTrue(o, o.contains("• Front fetlock (both sides): soft swellings (windgalls)."))
+        assertTrue(o, o.contains("• Front fetlock: soft swellings (windgalls) on both sides."))
         assertTrue(o, o.contains("some changes felt around") && o.contains("left hock") && !o.contains("nothing of concern"))
         assertTrue(carryForward(v, "y").on("pj_hock_L|effusion"))
     }
@@ -517,5 +517,14 @@ class LogicTest {
         val o = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
         assertTrue(o, o.contains("• Back: tender and tight on both sides of the mid back."))
         assertTrue(o, o.contains(": tender and tight on both sides."))
+    }
+
+    @Test fun ownerJointPalpationAndRomShareABullet() {
+        val v = Visit(d = "x", s = mapOf("fetHR" to 1, "hockL" to 1, "hockR" to 2), t = mapOf("pj_fetH_R|effusion" to true, "pj_hock_L|heat" to true))
+        val o = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
+        assertTrue(o, o.contains("• Right hind fetlock: " ))
+        assertTrue(o, Regex("• Right hind fetlock: [^\\n]+ and stiffness\\.").containsMatchIn(o))
+        assertFalse(o, o.contains("• Hind fetlock"))
+        assertTrue(o, Regex("• Hock: [^\\n]+ on the left; stiffness on both sides, more stiffness to the right\\.").containsMatchIn(o))
     }
 }
