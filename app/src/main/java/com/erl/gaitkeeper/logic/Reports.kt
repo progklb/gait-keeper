@@ -201,7 +201,7 @@ object Reports {
             else centreFinding(r.long, "reduced mobility", "p_e_${r.id}_C", tags)
             f?.let { it to r.sides.maxOf { sd -> c["p_e_${r.id}_$sd"] ?: 0 } }
         }
-        /** Muscle tone per left/right pair: raised tone graded 1–3 (like reactivity), low tone named. */
+        /** Muscle tone per left/right pair: raised tone graded 1–4 (4 = extreme), low tone named. */
         fun toneF(): List<String> {
             val pairs = Cfg.REG.map { it.label to "p_${it.key}" }
             return pairs.mapNotNull { (label, base) ->
@@ -209,13 +209,14 @@ object Reports {
                 val l = c[lk] ?: 0; val r = c[rk] ?: 0
                 if (l == 0 && r == 0) return@mapNotNull null
                 val name = lcl(label)
+                val tm = Cfg.TONE_MAX
                 val parts = mutableListOf<String>()
                 when {
                     l > 0 && r > 0 -> parts += "Bilateral $name increased tone" + when {
-                        l == r -> " ($l/3)"; l > r -> " L>R ($l/3, $r/3)"; else -> " R>L ($r/3, $l/3)"
+                        l == r -> " ($l/$tm)"; l > r -> " L>R ($l/$tm, $r/$tm)"; else -> " R>L ($r/$tm, $l/$tm)"
                     }
-                    l > 0 -> parts += "Left $name increased tone $l/3"
-                    r > 0 -> parts += "Right $name increased tone $r/3"
+                    l > 0 -> parts += "Left $name increased tone $l/$tm"
+                    r > 0 -> parts += "Right $name increased tone $r/$tm"
                 }
                 when {
                     l < 0 && r < 0 -> parts += "Bilateral $name reduced tone"
@@ -383,7 +384,7 @@ object Reports {
         out += "GRADING SCALES"
         out += "- Gait (AAEP 0–5): 0 sound; 1 hard to see, not consistent; 2 hard to see at walk or straight-line trot, consistent under some conditions; 3 consistent at trot; 4 obvious at walk; 5 minimal weight bearing or unable to move."
         out += "- Palpation reactivity (0–3): 0 none; 1 mild; 2 moderate; 3 marked."
-        out += "- Muscle tone: increased tone 1 mild, 2 moderate, 3 marked; reduced tone noted where found."
+        out += "- Muscle tone: increased tone 1 mild, 2 moderate, 3 marked, 4 extreme tension; reduced tone noted where found."
         out += "- Dorsal spinal mobilisation (0–3): 0 moves freely; 1 mild; 2 moderate; 3 marked resistance or pain."
         out += "- Tendon / ligament pain on palpation (0–3): 0 none; 1 mild; 2 moderate; 3 marked."
         out += "- Joint mobilisation, reduced range (0–3): 0 full range; 1 mild; 2 moderate; 3 marked."
@@ -496,6 +497,9 @@ object Reports {
         "curb" to "swelling at the back of the hock (curb)", "windgalls" to "soft swellings (windgalls)",
     )
 
+    /** Owner wording for tone +4, Kirsty's top grade: extreme tension. */
+    private const val EXTREME_TONE = "extremely tight"
+
     /** ", more stiffness to the left" (or tenderness) when one side is graded at least one higher; "" otherwise. */
     private fun moreTo(l: Int, r: Int, what: String) = if (l > 0 && r > 0 && l != r) ", more $what to the ${if (l > r) "left" else "right"}" else ""
 
@@ -531,11 +535,16 @@ object Reports {
             val stiff = spine.any { v(it) > 0 }
             val sore = bp.muscles.any { v("p_${it}_L") > 0 || v("p_${it}_R") > 0 }
             val tone = bp.muscles.flatMap { m -> listOf("L", "R").map { sd -> sd to v("tn_p_${m}_$sd") } }
-            val tight = tone.filter { it.second > 0 }.map { it.first }.toSet(); val slack = tone.filter { it.second < 0 }.map { it.first }.toSet()
-            if (!stiff && !sore && tight.isEmpty() && slack.isEmpty()) return@mapNotNull null
+            // tone +4 (extreme) is named on its own: "extremely tight on the left"
+            val extreme = tone.filter { it.second >= Cfg.TONE_MAX }.map { it.first }.toSet()
+            val tight = tone.filter { it.second > 0 }.map { it.first }.toSet() - extreme; val slack = tone.filter { it.second < 0 }.map { it.first }.toSet()
+            if (!stiff && !sore && tight.isEmpty() && slack.isEmpty() && extreme.isEmpty()) return@mapNotNull null
             // tone on the same side(s) as the tenderness joins it: "tender and tight on both sides of the mid back"
             val tenderSides = setOfNotNull("L".takeIf { l > 0 }, "R".takeIf { r > 0 })
-            val toneWith = when { !sore -> null; tight.isNotEmpty() && tight == tenderSides -> "tight"; slack.isNotEmpty() && slack == tenderSides -> "low in tone"; else -> null }
+            val toneWith = when {
+                !sore -> null
+                extreme.isNotEmpty() -> EXTREME_TONE.takeIf { tight.isEmpty() && extreme == tenderSides }
+                tight.isNotEmpty() && tight == tenderSides -> "tight"; slack.isNotEmpty() && slack == tenderSides -> "low in tone"; else -> null }
             val what = listOfNotNull("stiff".takeIf { stiff }, "tender".takeIf { sore }, toneWith).let {
                 if (it.size > 2) it.dropLast(1).joinToString(", ") + " and " + it.last() else it.joinToString(" and ")
             }
@@ -547,6 +556,7 @@ object Reports {
                 else -> "in the ${bp.name}"
             }
             val toneWords = listOfNotNull(
+                sides(extreme, EXTREME_TONE).takeIf { toneWith != EXTREME_TONE },
                 sides(tight, "tight").takeIf { toneWith != "tight" }, sides(slack, "low tone").takeIf { toneWith != "low in tone" },
             ).joinToString(", ")
             listOfNotNull(what.ifEmpty { toneWords.ifEmpty { null } }, where).joinToString(" ") +
@@ -567,8 +577,17 @@ object Reports {
             bySide.getOrPut(way) { mutableListOf() } += bp.name.removeSuffix(" neck")
         }
         val mobilising = bySide.entries.map { (way, names) -> "the ${oxford(names)} neck $way" }
+        // pain/discomfort ticked on a neck level (spine from above): "uncomfortable when mobilising the upper neck to the left"
+        val painSide = linkedMapOf<String, MutableList<String>>()
+        NECK_PARTS.forEach { bp ->
+            val l = bp.spine.any { cur.on("p_e_${it}_L|${Cfg.SPINE_PAIN}") }; val r = bp.spine.any { cur.on("p_e_${it}_R|${Cfg.SPINE_PAIN}") }
+            val way = when { l && r -> "on both sides"; l -> "to the left"; r -> "to the right"; else -> return@forEach }
+            painSide.getOrPut(way) { mutableListOf() } += bp.name.removeSuffix(" neck")
+        }
+        val painful = painSide.entries.map { (way, names) -> "the ${oxford(names)} neck $way" }
         val parts = partPhrases(cur, NECK_PARTS, withSpine = false) +
-            listOfNotNull(mobilising.takeIf { it.isNotEmpty() }?.let { "stiff when mobilising ${oxford(it)}" })
+            listOfNotNull(mobilising.takeIf { it.isNotEmpty() }?.let { "stiff when mobilising ${oxford(it)}" }) +
+            listOfNotNull(painful.takeIf { it.isNotEmpty() }?.let { "uncomfortable when mobilising ${oxford(it)}" })
         if (parts.isEmpty()) return null
         val keys = partKeys(NECK_PARTS)
         fun total(m: Map<String, Int>) = keys.sumOf { m[it] ?: 0 }
@@ -592,8 +611,16 @@ object Reports {
 
         // tenderness and tone from the muscles; stiffness from mobilising the spine (ROM), e.g. "stiff on mobilisation of the mid back"
         val mobilised = BACK_PARTS.filter { bp -> bp.spine.flatMap(::spineKeys).any { v(it) > 0 } }.map { it.name }
-        val parts = partPhrases(cur, BACK_PARTS, withSpine = false) +
-            listOfNotNull(mobilised.takeIf { it.isNotEmpty() }?.let { "stiff on mobilisation of the ${oxford(it)}" })
+        // pain/discomfort ticked on a back level (spine from above); joins the stiffness when it's the same parts:
+        // "stiff and uncomfortable on mobilisation of the mid back"
+        val painful = BACK_PARTS.filter { bp -> bp.spine.flatMap(::spineKeys).any { cur.on("$it|${Cfg.SPINE_PAIN}") } }.map { it.name }
+        val both = mobilised.filter { it in painful }
+        val mobParts = listOfNotNull(
+            both.takeIf { it.isNotEmpty() }?.let { "stiff and uncomfortable on mobilisation of the ${oxford(it)}" },
+            (mobilised - both.toSet()).takeIf { it.isNotEmpty() }?.let { "stiff on mobilisation of the ${oxford(it)}" },
+            (painful - both.toSet()).takeIf { it.isNotEmpty() }?.let { "uncomfortable on mobilisation of the ${oxford(it)}" },
+        )
+        val parts = partPhrases(cur, BACK_PARTS, withSpine = false) + mobParts
 
         fun withTags(name: String, k: String) = name + tags(k).let { if (it.isEmpty()) "" else " (${it.joinToString(", ")})" }
         fun moved(k: String) = v(k) > 0 || tags(k).isNotEmpty()
@@ -812,16 +839,19 @@ object Reports {
             // tone: raised = "tight", low = "low tone"
             fun tn(side: String) = ks.filter { it.third == side }.map { c["tn_" + it.first] ?: 0 }
             val tl = tn("L"); val tr = tn("R")
-            val tightL = tl.any { it > 0 }; val tightR = tr.any { it > 0 }
+            // tone +4 (extreme) is named on its own: "extremely tight on the left"
+            val extL = tl.any { it >= Cfg.TONE_MAX }; val extR = tr.any { it >= Cfg.TONE_MAX }
+            val tightL = !extL && tl.any { it > 0 }; val tightR = !extR && tr.any { it > 0 }
             val lowL = tl.any { it < 0 }; val lowR = tr.any { it < 0 }
             fun sides(a: Boolean, b: Boolean, word: String) = when {
                 a && b -> "$word both sides"; a -> "$word on the left"; b -> "$word on the right"; else -> null
             }
-            val toneAll = listOfNotNull(sides(tightL, tightR, "tight"), sides(lowL, lowR, "low tone"))
+            val toneAll = listOfNotNull(sides(extL, extR, EXTREME_TONE), sides(tightL, tightR, "tight"), sides(lowL, lowR, "low tone"))
             if (now == 0 && toneAll.isEmpty()) { if (!first && before > 0) settled += area; continue }
             // tone on the same side(s) as the tenderness joins it: "tender and tight on both sides"
             val joinTone = when {
                 l == 0 && r == 0 -> null
+                extL || extR -> EXTREME_TONE.takeIf { !tightL && !tightR && extL == (l > 0) && extR == (r > 0) }
                 tightL == (l > 0) && tightR == (r > 0) -> "tight"
                 lowL == (l > 0) && lowR == (r > 0) -> "low in tone"
                 else -> null
@@ -835,6 +865,7 @@ object Reports {
             }
             val change = if (first || now == 0) "" else if (now < before) " (better than last time)" else if (now > before) " (worse than last time)" else ""
             val tone = listOfNotNull(
+                sides(extL, extR, EXTREME_TONE).takeIf { joinTone != EXTREME_TONE || now == 0 },
                 sides(tightL, tightR, "tight").takeIf { joinTone != "tight" || now == 0 },
                 sides(lowL, lowR, "low tone").takeIf { joinTone != "low in tone" || now == 0 },
             )

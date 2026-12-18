@@ -442,20 +442,22 @@ private fun FindingsDialog(vm: AppViewModel, title: String, k: String, row: Stri
     }
 }
 
-/** Score key for a muscle's tone grade: -1 low, 0 normal, 1–3 increased. */
+/** Score key for a muscle's tone grade: -1 low, 0 normal, 1–4 increased (4 = extreme tension). */
 fun toneKey(k: String) = "tn_$k"
 
-/** Marker colour for a tone grade: low = lilac, normal / not graded = pale, +1..+3 = yellow → red. */
+/** Marker colour for a tone grade: low = lilac, normal / not graded = pale, +1..+3 = yellow → red, +4 = deep crimson. */
 private fun toneColor(gk: GkColors, t: Int?): androidx.compose.ui.graphics.Color {
     return when {
         t == null || t == 0 -> gk.score[0]
         t < 0 -> TONE_LOW
+        t >= Cfg.TONE_MAX -> TONE_EXTREME
         else -> gk.score[t.coerceIn(1, 3)]
     }
 }
 
 private val HOOF_SET = androidx.compose.ui.graphics.Color(0xFF9ED6D0)
 private val TONE_LOW = androidx.compose.ui.graphics.Color(0xFFB8B0E0)
+private val TONE_EXTREME = androidx.compose.ui.graphics.Color(0xFF8E1B3A)
 
 /** Key for the muscle maps: colour = tone, number = tenderness. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -465,7 +467,7 @@ private fun ToneLegend(showChanged: Boolean) {
     Column(Modifier.padding(top = 8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Colour = tone:", fontSize = 12.sp, color = gk.muted, fontWeight = FontWeight.SemiBold)
-            listOf(TONE_LOW to "Low", gk.score[0] to "Normal", gk.score[1] to "+1 Mild", gk.score[2] to "+2 Moderate", gk.score[3] to "+3 Marked").forEach { (c, n) ->
+            listOf(TONE_LOW to "Low", gk.score[0] to "Normal", gk.score[1] to "+1 Mild", gk.score[2] to "+2 Moderate", gk.score[3] to "+3 Marked", TONE_EXTREME to "+4 Extreme").forEach { (c, n) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(c).border(1.dp, gk.line, RoundedCornerShape(3.dp)))
                     Spacer(Modifier.width(4.dp))
@@ -485,9 +487,9 @@ private fun MuscleGrades(vm: AppViewModel, k: String, tags: List<String>) {
     val tk = toneKey(k)
     LabeledRow("Tenderness 0–3") { ScoreRow(cur.s[k], 3, { vm.toggleScore(k, it) }) }
     LabeledRow("Tone") {
-        ScoreRow(cur.s[tk], 3, { vm.toggleScore(tk, it) }, min = -1, labels = listOf("Low", "Normal", "+1", "+2", "+3"))
+        ScoreRow(cur.s[tk], Cfg.TONE_MAX, { vm.toggleScore(tk, it) }, min = -1, labels = listOf("Low", "Normal", "+1", "+2", "+3", "+4"))
     }
-    Muted("+1 to +3 = raised tone (mild, moderate, marked).")
+    Muted("+1 to +4 = raised tone (mild, moderate, marked, extreme tension).")
     // tone now has its own grade, so the old hyper/hypotoned chips only show if already ticked
     val shown = tags.filter { it !in setOf("hypertoned", "hypotoned") || cur.on("$k|$it") }
     LabeledRow("Findings") { ChipFlow(shown, { cur.on("$k|$it") }, { vm.toggleTag("$k|$it") }) }

@@ -277,7 +277,7 @@ class LogicTest {
         ))
         val ctx = VisitContext(horse, emptyList(), Visit(), v)
         val clin = Reports.clinical(ctx)
-        assertTrue(clin, clin.contains("- Tone: Bilateral caudal trapezius increased tone L>R (2/3, 1/3); Left gluteals reduced tone."))
+        assertTrue(clin, clin.contains("- Tone: Bilateral caudal trapezius increased tone L>R (2/4, 1/4); Left gluteals reduced tone."))
         val own = Reports.ownerSummary(ctx)
         assertTrue(own, own.contains("• Back: tender toward the left withers, tight both sides."))
         assertTrue(own, own.contains("• Hindquarters: low tone on the left."))
@@ -526,5 +526,49 @@ class LogicTest {
         assertTrue(o, Regex("• Right hind fetlock: stiffness and [^\\n]+\\.").containsMatchIn(o))
         assertFalse(o, o.contains("• Hind fetlock"))
         assertTrue(o, Regex("• Hock: stiffness on both sides, more stiffness to the right; [^\\n]+ on the left\\.").containsMatchIn(o))
+    }
+
+    @Test fun toneGradeFourIsExtremeTension() {
+        assertEquals(4, Cfg.TONE_MAX)
+        assertEquals("Extreme", Cfg.TONE_NAMES[Cfg.TONE_MAX - 1])
+        val v = Visit(d = "x", s = mapOf(
+            "tn_p_thoracic_L" to 4, "tn_p_thoracic_R" to 2,
+            "p_thor3_L" to 1, "p_thor3_R" to 1, "tn_p_thor3_L" to 4, "tn_p_thor3_R" to 4,
+            "p_gluteal_L" to 2, "tn_p_gluteal_L" to 4, "tn_p_gluteal_R" to 1,
+        ))
+        val ctx = VisitContext(horse, emptyList(), Visit(), v)
+        val clin = Reports.clinical(ctx)
+        assertTrue(clin, clin.contains("Bilateral caudal trapezius increased tone L>R (4/4, 2/4)"))
+        assertTrue(clin, clin.contains("Bilateral thoracic epaxials increased tone (4/4)"))
+        assertTrue(clin, clin.contains("4 extreme tension"))
+        val own = Reports.ownerSummary(ctx)
+        assertTrue(own, own.contains("• Back: extremely tight on the left, tight on the right in the withers; tender and extremely tight on both sides of the mid back."))
+        assertTrue(own, own.contains("• Hindquarters: tender on the left; extremely tight on the left; tight on the right."))
+        // existing grades keep their meaning and wording
+        val old = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), Visit(d = "x", s = mapOf("p_thor3_L" to 1, "tn_p_thor3_L" to 3))))
+        assertTrue(old, old.contains("• Back: tender and tight toward the left mid back."))
+        // tone +4 survives a backup round trip and counts as worse than +3
+        val back = Json.parseBackup(Json.backup(listOf(horse.copy(visits = listOf(v)))))
+        assertEquals(4, back.single().visits.single().s["tn_p_thor3_L"])
+        assertEquals(Trend.WORSE, Trend.of(listOf(badness("tn_p_x_L", 4) - badness("tn_p_x_L", 3))))
+    }
+
+    @Test fun spinePainDiscomfortFinding() {
+        assertTrue(Cfg.SPINE_PAIN in Cfg.DTAGS)
+        val v = Visit(d = "x", s = mapOf("p_e_t1_C" to 1, "p_e_lu_C" to 2), t = mapOf(
+            "p_e_t1_C|pain/discomfort" to true, "p_e_wi_C|pain/discomfort" to true, "p_e_c12_L|pain/discomfort" to true,
+        ))
+        val ctx = VisitContext(horse, emptyList(), Visit(), v)
+        val clin = Reports.clinical(ctx)
+        assertTrue(clin, clin.contains("Mid-thoracic (T9–T13) reduced mobility 1/3 [pain/discomfort]"))
+        assertTrue(clin, clin.contains("Withers (T2–T8) [pain/discomfort]"))
+        assertTrue(clin, clin.contains("Left C1-C2 / poll [L: pain/discomfort]"))
+        val own = Reports.ownerSummary(ctx)
+        assertTrue(own, own.contains("• Back: stiff and uncomfortable on mobilisation of the mid back; stiff on mobilisation of the lower back; uncomfortable on mobilisation of the withers."))
+        assertEquals(own, 1, Regex("• Back").findAll(own).count())
+        assertTrue(own, own.contains("• Neck: uncomfortable when mobilising the upper neck to the left."))
+        // saves and reloads
+        val back = Json.parseBackup(Json.backup(listOf(horse.copy(visits = listOf(v)))))
+        assertTrue(back.single().visits.single().on("p_e_t1_C|pain/discomfort"))
     }
 }

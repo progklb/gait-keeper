@@ -22,7 +22,9 @@ object Cfg {
     /** Gait findings that can be ticked without picking a limb; every other one needs a limb first. */
     val NO_LIMB_OBS = GENERAL_OBS.toSet()
     val OBSR = listOf("resists", "hollows back", "drags hoof", "uneven steps")
-    val DTAGS = listOf("heat", "swelling", "thickening")
+    /** Findings on the spine-from-above levels (ROM page) that have no list of their own. */
+    const val SPINE_PAIN = "pain/discomfort"
+    val DTAGS = listOf("heat", "swelling", "thickening", SPINE_PAIN)
     val TCF = listOf("painful on mobilisation", "asymmetry higher", "asymmetry cranial displacement", "asymmetry caudal displacement")
     val SIF = listOf("clunk", "pain on compression testing", "heat", "swelling")
     val TTAGS = listOf("heat", "swelling", "thickening", "pain on stretch", "cut/wound")
@@ -40,6 +42,9 @@ object Cfg {
     val CERV = listOf("", "to shoulder", "to girth", "to flank")
     val LIMB_KEYS = listOf("LF", "RF", "LH", "RH")
     val SCALE_NAMES = listOf("None", "Mild", "Moderate", "Marked")
+    /** Muscle tone grades: -1 low, 0 normal, +1..+4 raised. +4 (added Dec 2026) = extreme tension. Stored as the value, not an index. */
+    const val TONE_MAX = 4
+    val TONE_NAMES = listOf("Mild", "Moderate", "Marked", "Extreme")
 
     // ---- gait rows ----
     data class GaitRow(val key: String, val label: String, val obs: List<String>? = null)

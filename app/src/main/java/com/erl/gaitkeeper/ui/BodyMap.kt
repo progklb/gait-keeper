@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -194,12 +195,15 @@ private fun BodyMapCanvas(
             if (m.selected) {
                 drawCircle(selColor.copy(alpha = (1f - pulse) * 0.6f), radius = r * (1f + pulse * 0.9f), center = c)
             }
-            drawCircle((m.fill ?: gk.score[m.level.coerceIn(0, 3)]).copy(alpha = 0.78f), radius = r, center = c)
+            val fill = m.fill ?: gk.score[m.level.coerceIn(0, 3)]
+            drawCircle(fill.copy(alpha = 0.78f), radius = r, center = c)
+            // very dark fills (tone +4) get a white number so it stays readable
+            val numColor = if (fill.luminance() < 0.12f) Color.White else textColor
             drawCircle(
                 if (m.selected) selColor else textColor.copy(alpha = 0.8f), radius = r, center = c,
                 style = Stroke(width = if (m.selected) 3.dp.toPx() else 1.2.dp.toPx()),
             )
-            val layout = measurer.measure(m.label, TextStyle(fontSize = with(density) { (r * 0.95f).toSp() }, fontWeight = FontWeight.Bold, color = textColor))
+            val layout = measurer.measure(m.label, TextStyle(fontSize = with(density) { (r * 0.95f).toSp() }, fontWeight = FontWeight.Bold, color = numColor))
             drawText(layout, topLeft = Offset(c.x - layout.size.width / 2f, c.y - layout.size.height / 2f))
             if (m.trend != com.erl.gaitkeeper.Trend.NONE) {
                 // better = green up arrow, worse = red down arrow, mixed = copper dot
