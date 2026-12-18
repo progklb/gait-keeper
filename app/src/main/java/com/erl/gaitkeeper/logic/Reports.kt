@@ -236,6 +236,8 @@ object Reports {
 
         // ---- key findings
         val key = mutableListOf<String>()
+        // the physio's own starred key findings come first
+        if (cur.kf.isNotEmpty()) key += "- ★ Physio's key findings: ${cur.kf.map(::keyLabel).distinct().joinToString("; ")}."
         val tot = { o: Map<String, Int> -> listOf("walk", "trotS", "lungeL", "lungeR").sumOf { o[it] ?: 0 } }
         if (!first) {
             val a = tot(p); val b = tot(c)
@@ -475,6 +477,55 @@ object Reports {
         "fetF" to "front fetlock", "fetH" to "hind fetlock", "carpus" to "knee", "shoulder" to "shoulder joint",
         "hip" to "hip", "stifle" to "stifle", "hock" to "hock", "latflex" to "back", "jaw" to "jaw", "tmj" to "jaw joint",
     )
+
+    /**
+     * Which owner-summary bullet a starred key finding belongs to, e.g. "gait:trotS", "back", "neck",
+     * "area:hindquarters", "joint:hock", "tendons". Null when it has no owner bullet.
+     */
+    fun ownerBucket(k: String): String? {
+        if (Cfg.GR.any { it.key == k }) return "gait:$k"
+        if (k.startsWith("p_t_")) return "tendons"
+        if (k.startsWith("pj_")) return "joint:" + k.removePrefix("pj_").substringBeforeLast("_")
+        fun area(a: String?) = when (a) { null -> null; "withers", "back" -> "back"; "neck" -> "neck"; else -> "area:$a" }
+        if (k.startsWith("p_e_")) return area(AREA["e_" + k.removePrefix("p_e_").substringBeforeLast("_")])
+        if (k.startsWith("p_")) {
+            val reg = k.removePrefix("p_").substringBeforeLast("_")
+            return area(AREA[reg] ?: Cfg.REG.firstOrNull { it.key == reg }?.label?.lowercase())
+        }
+        return when (val j = k.dropLast(1)) {
+            "latflex", "thlift", "pelflex" -> "back"
+            "cerv" -> "neck"
+            else -> if (Cfg.RJ.any { it.key == j }) "joint:$j" else null
+        }
+    }
+
+    /** Clinical name of a starred key finding, e.g. "Left caudal trapezius", "Right hock (ROM)". */
+    fun keyLabel(k: String): String {
+        fun side(sd: String) = when (sd) { "L" -> "Left "; "R" -> "Right "; else -> "" }
+        Cfg.GR.firstOrNull { it.key == k }?.let { return it.label }
+        if (k.startsWith("p_t_")) {
+            val limb = k.removePrefix("p_t_").substringBefore("_")
+            val st = Cfg.TS.firstOrNull { k.endsWith("_${it.key}") }
+            return "${Cfg.LIMBS.firstOrNull { it.key == limb }?.label ?: limb} ${st?.short ?: k}"
+        }
+        if (k.startsWith("pj_")) {
+            val j = Cfg.PJ.firstOrNull { it.key == k.removePrefix("pj_").substringBeforeLast("_") }
+            return side(k.takeLast(1)) + (j?.label?.lowercase() ?: k) + " (joint palpation)"
+        }
+        if (k.startsWith("p_e_")) {
+            val r = Cfg.EPAX.firstOrNull { it.id == k.removePrefix("p_e_").substringBeforeLast("_") }
+            return side(k.takeLast(1)) + (r?.long ?: k) + " (mobilisation)"
+        }
+        if (k.startsWith("p_")) {
+            val r = Cfg.REG.firstOrNull { it.key == k.removePrefix("p_").substringBeforeLast("_") }
+            return side(k.takeLast(1)) + (r?.label?.let(::lowerName) ?: k)
+        }
+        val j = Cfg.RJ.firstOrNull { it.key == k.dropLast(1) } ?: return k
+        return side(k.takeLast(1)) + (if (k.endsWith("C")) j.label else j.label.replaceFirstChar { it.lowercase() }) + " (ROM)"
+    }
+
+    /** "Caudal Trapezius" -> "caudal trapezius", keeping codes like SDFT or T9 as written. */
+    private fun lowerName(label: String) = label.split(" ").joinToString(" ") { w -> if (w.any { it.isDigit() } || (w.length > 1 && w == w.uppercase())) w else w.lowercase() }
 
     private fun jointTags(v: Visit, key: String, side: String) =
         Cfg.PJ.first { it.key == key }.tags.filter { v.on("pj_${key}_$side|$it") }
@@ -757,7 +808,8 @@ object Reports {
         cur.ru.trim().replace(Regex("\\s+"), " ").let { ru -> if (ru.isNotEmpty()) out += "Recent updates: " + ru + if (ru.last() in ".!?") "" else "." }
 
         // ---- movement bullets
-        val gait = mutableListOf<String>()
+        // each owner bullet keeps the bucket it belongs to, so starred key findings can lead the summary
+        val gait = mutableListOf<Pair<String?, String>>()
         val sound = mutableListOf<String>()
         for (g in Cfg.GR) {
             val main = c[g.key] ?: 0
@@ -783,7 +835,7 @@ object Reports {
                 if (m !in seen) seen += m
             }
             if (byTerm.isEmpty() && seen.isNotEmpty()) {
-                gait += "• $label: I noticed ${oxford(seen)}."
+                gait += "gait:${g.key}" to "• $label: I noticed ${oxford(seen)}."
                 continue
             }
             if (byTerm.isEmpty()) {
@@ -795,10 +847,11 @@ object Reports {
             }
             val pace = cur.pc[g.key].orEmpty().let { if (it.isNotEmpty()) " (at $it)" else "" }
             val what = byTerm.entries.joinToString("; ") { (t, l) -> if (l.isEmpty()) t else "$t in the ${legs(l)}" }
-            gait += "• $label$pace: $what" + (if (seen.isNotEmpty()) ", with ${oxford(seen)}" else "") + "."
+            gait += "gait:${g.key}" to "• $label$pace: $what" + (if (seen.isNotEmpty()) ", with ${oxford(seen)}" else "") + "."
         }
-        if (sound.isNotEmpty()) gait += "• Now sound: ${oxford(sound)} (improved since last time)."
-        if (gait.isNotEmpty()) out += "Gait assessment:\n" + gait.joinToString("\n")
+        if (sound.isNotEmpty()) gait += null to "• Now sound: ${oxford(sound)} (improved since last time)."
+        // the gait section is added once the key findings are known (see below)
+        val gaitAt = out.size
 
         // ---- muscle bullets, grouped into plain body areas
         // neck bend (1 shoulder, 2 girth, 3 flank; 0 not recorded): mentioned unless it reaches the flank both ways
@@ -815,17 +868,17 @@ object Reports {
         }
         var neckInBullet = false
         val keys = areaKeys()
-        val muscles = mutableListOf<String>()
+        val muscles = mutableListOf<Pair<String?, String>>()
         val settled = mutableListOf<String>()
         for (area in AREA_ORDER + keys.map { it.second }.distinct().filter { it !in AREA_ORDER }) {
             if (area == "withers") continue  // part of the Back bullet
             if (area == "neck") {
-                neckBullet(cur, ctx.prev, first, neckBend)?.let { muscles += it; neckInBullet = true }
+                neckBullet(cur, ctx.prev, first, neckBend)?.let { muscles += "neck" to it; neckInBullet = true }
                     ?: run { if (!first && neckBullet(ctx.prev, ctx.prev, true, null) != null) settled += area }
                 continue
             }
             if (area == "back") {
-                backBullet(cur, ctx.prev, first)?.let { muscles += it }
+                backBullet(cur, ctx.prev, first)?.let { muscles += "back" to it }
                     ?: run { if (!first && backBullet(ctx.prev, ctx.prev, true) != null) settled += area }
                 continue
             }
@@ -869,7 +922,7 @@ object Reports {
                 sides(tightL, tightR, "tight").takeIf { joinTone != "tight" || now == 0 },
                 sides(lowL, lowR, "low tone").takeIf { joinTone != "low in tone" || now == 0 },
             )
-            muscles += "• $label: " + (listOfNotNull(where?.let { it + change }) + tone).joinToString("; ") + "."
+            muscles += "area:$area" to "• $label: " + (listOfNotNull(where?.let { it + change }) + tone).joinToString("; ") + "."
         }
         val pelvic = mutableListOf<String>()
         Cfg.EPAX.filter { it.tags != null }.forEach { r ->
@@ -878,8 +931,8 @@ object Reports {
                 if (t.isNotEmpty()) pelvic += "${if (sd == "C") "" else Cfg.sideName(sd).lowercase() + " "}${r.short.lowercase()} (${t.joinToString(", ")})"
             }
         }
-        if (pelvic.isNotEmpty()) muscles += "• Pelvis: I noted the ${oxford(pelvic)}."
-        if (muscles.isEmpty()) muscles += "• No muscle tenderness${ctx.today}, which is lovely to see."
+        if (pelvic.isNotEmpty()) muscles += "area:pelvis" to "• Pelvis: I noted the ${oxford(pelvic)}."
+        if (muscles.isEmpty()) muscles += null to "• No muscle tenderness${ctx.today}, which is lovely to see."
         out[shortAt] = "In short: " + listOfNotNull(
             overallLine(ctx, name, pr),
             lead.ifEmpty { null },
@@ -888,7 +941,7 @@ object Reports {
 
         // ---- joints: palpation findings and range of motion (1–2 stiffness, 3 reduced flexion) in one bullet per joint,
         // e.g. "• Right hind fetlock: swelling around the joint and stiffness."
-        val joints = mutableListOf<String>()
+        val joints = mutableListOf<Pair<String?, String>>()
         fun romWord(g: Int) = if (g >= 3) "reduced flexion" else "stiffness"
         fun words(t: List<String>) = t.map { JOINT_FINDING[it] ?: it }.distinct().let { w -> if (w.size > 1) w.dropLast(1).joinToString(", ") + " and " + w.last() else w[0] }
         Cfg.JOINTS.forEach { j ->
@@ -904,7 +957,7 @@ object Reports {
                 // one side only: name it in the heading, everything in one sentence
                 val (t, g, sd) = if (left) Triple(pl, l, "Left") else Triple(pr, r, "Right")
                 val what = listOfNotNull(romWord(g).takeIf { g > 0 }, t.takeIf { it.isNotEmpty() }?.let(::words))
-                joints += "• $sd $name: ${what.joinToString(" and ")}."
+                joints += "joint:${j.key}" to "• $sd $name: ${what.joinToString(" and ")}."
                 return@forEach
             }
             val parts = mutableListOf<String>()
@@ -922,17 +975,33 @@ object Reports {
                     if (pr.isNotEmpty()) parts += "${words(pr)} on the right"
                 }
             }
-            joints += "• ${name.replaceFirstChar { it.uppercase() }}: ${parts.joinToString("; ")}."
+            joints += "joint:${j.key}" to "• ${name.replaceFirstChar { it.uppercase() }}: ${parts.joinToString("; ")}."
         }
-        if (!neckInBullet) neckBend?.let { joints += "• Neck bend: $it." }
-        out += "Palpation assessment:\n" + (muscles + joints).joinToString("\n")
+        if (!neckInBullet) neckBend?.let { joints += "neck" to "• Neck bend: $it." }
+
+        // ---- key findings: the bullets holding anything the physio starred move up to their own section,
+        // so they lead the summary and aren't repeated further down
+        val keyB = cur.kf.mapNotNull(::ownerBucket).toSet()
+        fun isKey(b: Pair<String?, String>) = b.first != null && b.first in keyB
+        val keyLines = (gait + muscles + joints).filter(::isKey).map { it.second }.toMutableList()
+        val palp = (muscles + joints).filterNot(::isKey).map { it.second }
+        val gaitLeft = gait.filterNot(::isKey).map { it.second }
+        val section = mutableListOf<String>()
+        if (gaitLeft.isNotEmpty()) section += "Gait assessment:\n" + gaitLeft.joinToString("\n")
+        if (palp.isNotEmpty()) section += "Palpation assessment:\n" + palp.joinToString("\n")
+        out.addAll(gaitAt, section)
+        val keyAt = gaitAt
 
         // ---- tendons stay conversational
         val tend = Cfg.LIMBS.flatMap { l -> Cfg.TS.map { s -> "p_t_${l.key}_${s.key}" to "${l.label.lowercase()} ${s.short}" } }
         val tn = tend.filter { v(it.first) >= 1 }
         val tb = tend.filter { v(it.first) >= 2 }
-        if (tn.isNotEmpty()) out += "I also picked up some sensitivity in the ${oxford(tn.map { it.second })}." +
-            if (tb.isNotEmpty()) " As it’s more than mild, it would be worth asking your vet to check it (possibly with a scan) if it doesn’t settle." else " It’s only mild, so we’ll just keep an eye on it."
+        if (tn.isNotEmpty()) {
+            val advice = if (tb.isNotEmpty()) " As it’s more than mild, it would be worth asking your vet to check it (possibly with a scan) if it doesn’t settle." else " It’s only mild, so we’ll just keep an eye on it."
+            if ("tendons" in keyB) keyLines += "• Tendons: some sensitivity in the ${oxford(tn.map { it.second })}.$advice"
+            else out += "I also picked up some sensitivity in the ${oxford(tn.map { it.second })}.$advice"
+        }
+        if (keyLines.isNotEmpty()) out.add(keyAt, "Key findings:\n" + keyLines.joinToString("\n"))
 
         if (cur.m.isNotEmpty()) {
             val mm = cur.m.map { MF[it] ?: it }

@@ -571,4 +571,64 @@ class LogicTest {
         val back = Json.parseBackup(Json.backup(listOf(horse.copy(visits = listOf(v)))))
         assertTrue(back.single().visits.single().on("p_e_t1_C|pain/discomfort"))
     }
+
+    @Test fun keyFindingsLeadOwnerSummary() {
+        val v = Visit(d = "x", s = mapOf("trotS" to 2, "lungeL" to 1, "p_thor3_L" to 2, "p_gluteal_R" to 1, "hockL" to 2, "p_t_LF_SDFT" to 1),
+            t = mapOf("trotS|LF" to true, "lungeL|LH" to true),
+            kf = listOf("trotS", "p_thor3_L", "hockL"))
+        val ctx = VisitContext(horse, emptyList(), Visit(), v)
+        val o = Reports.ownerSummary(ctx)
+        val keyAt = o.indexOf("Key findings:\n")
+        assertTrue(o, keyAt > 0)
+        val keyBlock = o.substring(keyAt).substringBefore("\n\n")
+        assertTrue(keyBlock, keyBlock.contains("• Trot in a straight line: stiffness in the left front leg."))
+        assertTrue(keyBlock, keyBlock.contains("• Back: tender toward the left mid back."))
+        assertTrue(keyBlock, keyBlock.contains("• Left hock: stiffness."))
+        // key findings come before the gait section and aren't repeated below
+        assertTrue(o, keyAt < o.indexOf("Gait assessment:"))
+        assertEquals(o, 1, Regex("Trot in a straight line").findAll(o).count())
+        assertEquals(o, 1, Regex("• Back").findAll(o).count())
+        assertTrue(o, o.contains("Gait assessment:\n• Circle on the left rein"))
+        assertTrue(o, o.contains("Palpation assessment:\n• Hindquarters: tender on the right."))
+        assertTrue(o, o.contains("I also picked up some sensitivity in the left fore"))
+        // physio report names them first under KEY FINDINGS, and the patients-list summary picks that up
+        val clin = Reports.clinical(ctx)
+        assertTrue(clin, clin.contains("KEY FINDINGS\n- ★ Physio's key findings: Trot in hand (straight); Left thoracic epaxials; Left hock (ROM)."))
+        val p = horse.copy(visits = listOf(v))
+        assertTrue(Reports.lastVisitSummary(p).first { it.first == "Key findings" }.second.first().startsWith("★ Physio's key findings"))
+    }
+
+    @Test fun keyFindingBucketsAndWholeSectionMoves() {
+        assertEquals("gait:walk", Reports.ownerBucket("walk"))
+        assertEquals("back", Reports.ownerBucket("p_thoracic_R"))
+        assertEquals("back", Reports.ownerBucket("p_e_t1_C"))
+        assertEquals("back", Reports.ownerBucket("thliftC"))
+        assertEquals("neck", Reports.ownerBucket("p_e_c12_L"))
+        assertEquals("neck", Reports.ownerBucket("cervL"))
+        assertEquals("joint:hock", Reports.ownerBucket("pj_hock_L"))
+        assertEquals("joint:hock", Reports.ownerBucket("hockR"))
+        assertEquals("area:hindquarters", Reports.ownerBucket("p_gluteal_L"))
+        assertEquals("area:pelvis", Reports.ownerBucket("p_e_tc_L"))
+        assertEquals("tendons", Reports.ownerBucket("p_t_RH_SL"))
+        // spine pain starred: the Back bullet leads; palpation heading goes when nothing else is left
+        val v = Visit(d = "x", t = mapOf("p_e_t1_C|pain/discomfort" to true, "p_t_LF_SDFT|heat" to true), s = mapOf("p_t_LF_SDFT" to 2),
+            kf = listOf("p_e_t1_C", "p_t_LF_SDFT"))
+        val o = Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v))
+        assertTrue(o, o.contains("Key findings:\n• Back: uncomfortable on mobilisation of the mid back.\n• Tendons: some sensitivity in the left fore"))
+        assertFalse(o, o.contains("Palpation assessment:"))
+        assertFalse(o, o.contains("I also picked up"))
+    }
+
+    @Test fun keyFindingsSaveButDontCarryForward() {
+        val v = Visit(d = "x", s = mapOf("hockL" to 1), kf = listOf("hockL"))
+        val back = Json.parseBackup(Json.backup(listOf(horse.copy(visits = listOf(v))))).single().visits.single()
+        assertEquals(listOf("hockL"), back.kf)
+        assertTrue(back.isKey("hockL"))
+        // older backups have no kf: nothing starred
+        assertTrue(Json.parseBackup(prototypeBackup).single().visits.single().kf.isEmpty())
+        val next = carryForward(v, "y")
+        assertTrue(next.kf.isEmpty()); assertEquals(1, next.s["hockL"])
+        // no stars, no section
+        assertFalse(Reports.ownerSummary(VisitContext(horse, emptyList(), Visit(), v.copy(kf = emptyList()))).contains("Key findings"))
+    }
 }

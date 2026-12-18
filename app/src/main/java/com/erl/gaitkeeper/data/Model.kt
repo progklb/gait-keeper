@@ -37,7 +37,14 @@ data class Visit(
     val mn: Map<String, String> = emptyMap(),
     /** Recent updates: what has happened to the horse since the last visit. */
     val ru: String = "",
+    /**
+     * Key findings the physio starred on this visit: the same keys the popups grade (gait row "trotS",
+     * muscle "p_thor3_L", palpated joint "pj_hock_L", tendon "p_t_LF_SDFT", ROM "hockL" / "thliftC", spine "p_e_t1_C").
+     * They lead the owner summary. Missing in older visits = none starred.
+     */
+    val kf: List<String> = emptyList(),
 ) {
+    fun isKey(key: String) = key in kf
     /** A plan item with its dose, e.g. "Hand walk: 10 min, daily". */
     fun planLine(item: String): String {
         fun get(m: Map<String, String>) = m[item]?.trim()?.ifEmpty { null }
@@ -99,14 +106,15 @@ fun recheckLabel(iso: String): String = try {
 
 /**
  * Carry-forward rule: a new visit starts as a full copy of the last saved one (scores, findings,
- * extra limbs, notes and plan). Treatments, treatment notes, recent updates and the re-check date start empty.
+ * extra limbs, notes and plan). Treatments, treatment notes, recent updates, the re-check date and the
+ * starred key findings start empty (key findings are picked afresh each visit).
  */
 fun carryForward(last: Visit?, today: String): Visit =
     last?.let { l ->
         // drop old ventral-map scores (and their tone) that can no longer be seen or edited
         val gone = Cfg.RETIRED_VENTRAL.flatMap { listOf(it, "tn_$it") }.toSet()
         l.copy(s = l.s - gone, t = l.t.filterKeys { it.substringBefore("|") !in gone })
-    }?.copy(iso = null, d = today, rc = "", m = emptyList(), n = "", ru = "") ?: Visit(d = today)
+    }?.copy(iso = null, d = today, rc = "", m = emptyList(), n = "", ru = "", kf = emptyList()) ?: Visit(d = today)
 
 // ---------------------------------------------------------------- JSON (prototype-compatible)
 
@@ -149,6 +157,7 @@ object Json {
         if (v.ps.isNotEmpty()) put("ps", JSONObject(v.ps))
         if (v.ru.isNotBlank()) put("ru", v.ru)
         if (v.mn.isNotEmpty()) put("mn", JSONObject(v.mn))
+        if (v.kf.isNotEmpty()) put("kf", JSONArray(v.kf))
     }
 
     fun visitFromJson(o: JSONObject): Visit {
@@ -193,6 +202,7 @@ object Json {
             pr = strMap(o.optJSONObject("pr")), ps = strMap(o.optJSONObject("ps")),
             ru = o.optString("ru", ""),
             mn = strMap(o.optJSONObject("mn")),
+            kf = o.optJSONArray("kf")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList(),
         )
     }
 

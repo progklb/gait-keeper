@@ -59,6 +59,7 @@ import kotlin.math.roundToInt
 data class MapMarker(
     val id: String, val x: Float, val y: Float, val level: Int, val label: String, val selected: Boolean,
     val trend: com.erl.gaitkeeper.Trend = com.erl.gaitkeeper.Trend.NONE, val fill: Color? = null,  // fill overrides the score colour (used for tone)
+    val key: Boolean = false,  // starred as a key finding: gold star badge
 )
 
 data class MapLabel(
@@ -205,6 +206,14 @@ private fun BodyMapCanvas(
             )
             val layout = measurer.measure(m.label, TextStyle(fontSize = with(density) { (r * 0.95f).toSp() }, fontWeight = FontWeight.Bold, color = numColor))
             drawText(layout, topLeft = Offset(c.x - layout.size.width / 2f, c.y - layout.size.height / 2f))
+            if (m.key) {
+                // key finding: gold star badge at the lower left
+                val d = Offset(c.x - r * 0.85f, c.y + r * 0.85f)
+                drawCircle(Color.White, radius = r * 0.62f, center = d)
+                drawCircle(KEY_GOLD, radius = r * 0.5f, center = d)
+                val sl = measurer.measure("★", TextStyle(fontSize = with(density) { (r * 0.75f).toSp() }, fontWeight = FontWeight.Bold, color = Color.White))
+                drawText(sl, topLeft = Offset(d.x - sl.size.width / 2f, d.y - sl.size.height / 2f))
+            }
             if (m.trend != com.erl.gaitkeeper.Trend.NONE) {
                 // better = green up arrow, worse = red down arrow, mixed = copper dot
                 val d = Offset(c.x + r * 0.85f, c.y - r * 0.85f)

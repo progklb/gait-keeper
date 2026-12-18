@@ -201,3 +201,18 @@ fun TrendBadge(t: com.erl.gaitkeeper.Trend, size: Int = 14) {
         Text(trendGlyph(t), fontSize = (size * 0.7).sp, color = Color.White, fontWeight = FontWeight.Bold, lineHeight = (size * 0.7).sp)
     }
 }
+
+/** Star a finding as a key finding: starred findings lead the owner summary and head the physio report. */
+@Composable
+fun KeyToggle(on: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.padding(top = 10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Pill(if (on) "★ Key finding" else "☆ Key finding", on, onToggle, onColor = KEY_GOLD, small = true, minWidth = 0)
+        Text(
+            if (on) "  Leads the owner summary." else "  Star it to lead the owner summary.",
+            style = MaterialTheme.typography.bodySmall, color = LocalGk.current.muted,
+        )
+    }
+}
+
+/** Colour of key-finding stars. */
+val KEY_GOLD = Color(0xFFC9932B)

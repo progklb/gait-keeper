@@ -140,6 +140,7 @@ private fun GaitRowCard(vm: AppViewModel, g: Cfg.GaitRow, isFolded: Boolean, set
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(g.label, style = MaterialTheme.typography.titleMedium)
+                    if (cur.isKey(g.key)) Text("  ★ Key finding", style = MaterialTheme.typography.labelLarge, color = KEY_GOLD)
                     if (was != null) WasNote(was, cur.s[g.key] ?: 0, Modifier.padding(start = 10.dp))
                 }
                 Text(
@@ -219,6 +220,7 @@ private fun GaitRowCard(vm: AppViewModel, g: Cfg.GaitRow, isFolded: Boolean, set
                         )
                     }
                 }
+                KeyToggle(cur.isKey(g.key), { vm.toggleKey(g.key) })
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton({ vm.addExtra(g.key) }) { Text("+ Add another leg") }
                     Spacer(Modifier.weight(1f))
@@ -337,7 +339,7 @@ private fun lateralMarkers(vm: AppViewModel, gk: GkColors, side: String, open: S
     val muscles = Cfg.REG.map { r ->
         val k = "p_${r.key}_$side"
         val v = vm.cur.s[k] ?: 0
-        MapMarker(r.key, if (fl) 400 - r.x else r.x, r.y, v, "$v", r.key == open, vm.trend(k, toneKey(k)), toneColor(gk, vm.cur.s[toneKey(k)]))
+        MapMarker(r.key, if (fl) 400 - r.x else r.x, r.y, v, "$v", r.key == open, vm.trend(k, toneKey(k)), toneColor(gk, vm.cur.s[toneKey(k)]), key = vm.cur.isKey(k))
     }
     // hoof markers: number = hoof findings ticked, plain fill (no tone)
     val hooves = Cfg.HOOVES.map { h ->
@@ -351,7 +353,7 @@ private fun lateralMarkers(vm: AppViewModel, gk: GkColors, side: String, open: S
         fun count(v: com.erl.gaitkeeper.data.Visit) = j.tags.count { v.on("pj_${j.key}_$side|$it") }
         val n = count(vm.cur)
         val tr = if (vm.saved.isEmpty()) com.erl.gaitkeeper.Trend.NONE else com.erl.gaitkeeper.Trend.of(listOf(n - count(vm.prev)))
-        MapMarker("joint_${j.key}", if (fl) 400 - j.x else j.x, j.y, 0, "$n", "joint_${j.key}" == open, tr, fill = if (n > 0) HOOF_SET else gk.score[0])
+        MapMarker("joint_${j.key}", if (fl) 400 - j.x else j.x, j.y, 0, "$n", "joint_${j.key}" == open, tr, fill = if (n > 0) HOOF_SET else gk.score[0], key = vm.cur.isKey("pj_${j.key}_$side"))
     }
     return muscles + joints + hooves
 }
@@ -412,7 +414,7 @@ private fun BothSidesPalpation(vm: AppViewModel) {
             FindingsDialog(vm, "${Cfg.sideName(sd)} ${h.label.lowercase()}", "cf_${h.id}$sd", "Hoof conformation", Cfg.HOOF_FT, "These appear under Conformation in the physio report.") { open = null }
         } else if (key.startsWith("joint_")) {
             val j = Cfg.PJ.first { "joint_${it.key}" == key }
-            FindingsDialog(vm, "${Cfg.sideName(sd)} ${j.label.lowercase()}", "pj_${j.key}_$sd", "Findings", j.tags) { open = null }
+            FindingsDialog(vm, "${Cfg.sideName(sd)} ${j.label.lowercase()}", "pj_${j.key}_$sd", "Findings", j.tags, starrable = true) { open = null }
         } else {
             val r = Cfg.REG.first { it.key == key }
             MuscleDialog(vm, "${Cfg.sideName(sd)} ${r.label}", "p_${r.key}_$sd", lateralTags(r.key), notes = r.key in Cfg.NOTE_REGIONS) { open = null }
@@ -422,7 +424,7 @@ private fun BothSidesPalpation(vm: AppViewModel) {
 
 /** Popup with findings to tick and no grade, for a hoof or a joint. */
 @Composable
-private fun FindingsDialog(vm: AppViewModel, title: String, k: String, row: String, tags: List<String>, note: String? = null, onDismiss: () -> Unit) {
+private fun FindingsDialog(vm: AppViewModel, title: String, k: String, row: String, tags: List<String>, note: String? = null, starrable: Boolean = false, onDismiss: () -> Unit) {
     val cur = vm.cur
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         androidx.compose.material3.Surface(
@@ -433,6 +435,7 @@ private fun FindingsDialog(vm: AppViewModel, title: String, k: String, row: Stri
                 Text(title, style = MaterialTheme.typography.titleLarge)
                 LabeledRow(row) { ChipFlow(tags, { cur.on("$k|$it") }, { vm.toggleTag("$k|$it") }) }
                 if (note != null) Muted(note)
+                if (starrable) KeyToggle(cur.isKey(k), { vm.toggleKey(k) })
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Spacer(Modifier.weight(1f))
                     androidx.compose.material3.Button(onDismiss) { Text("Done") }
@@ -493,6 +496,7 @@ private fun MuscleGrades(vm: AppViewModel, k: String, tags: List<String>) {
     // tone now has its own grade, so the old hyper/hypotoned chips only show if already ticked
     val shown = tags.filter { it !in setOf("hypertoned", "hypotoned") || cur.on("$k|$it") }
     LabeledRow("Findings") { ChipFlow(shown, { cur.on("$k|$it") }, { vm.toggleTag("$k|$it") }) }
+    KeyToggle(cur.isKey(k), { vm.toggleKey(k) })
 }
 
 /** Popup for one muscle: tenderness 0–3, tone, and findings. Opens only when a muscle is tapped. */
@@ -531,7 +535,7 @@ private fun MuscleDialog(vm: AppViewModel, title: String, k: String, tags: List<
 @Composable
 private fun RecordedCard(vm: AppViewModel, items: List<Pair<String, String>>, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     val cur = vm.cur
-    val rows = items.filter { (k, _) -> (cur.s[k] ?: 0) > 0 || (cur.s[toneKey(k)] ?: 0) != 0 || cur.t.any { (t, on) -> on && t.startsWith("$k|") } || !cur.mn[k].isNullOrBlank() }
+    val rows = items.filter { (k, _) -> cur.isKey(k) || (cur.s[k] ?: 0) > 0 || (cur.s[toneKey(k)] ?: 0) != 0 || cur.t.any { (t, on) -> on && t.startsWith("$k|") } || !cur.mn[k].isNullOrBlank() }
     SectionCard("Recorded today", if (rows.isEmpty()) "Nothing yet. Tap a muscle, joint, hoof or tendon." else "Tap a line to change it.", modifier = modifier) {
         rows.forEachIndexed { i, (k, label) ->
             if (i > 0) HorizontalDivider(color = LocalGk.current.line)
@@ -542,7 +546,7 @@ private fun RecordedCard(vm: AppViewModel, items: List<Pair<String, String>>, on
                 cur.mn[k]?.trim()?.ifEmpty { null }?.let { "“$it”" },
             )
             Column(Modifier.fillMaxWidth().clickable { onOpen(k) }.padding(vertical = 8.dp)) {
-                Text(label, style = MaterialTheme.typography.titleSmall)
+                KeyTitle(label, cur.isKey(k))
                 Muted(parts.joinToString(" · "))
             }
         }
@@ -558,7 +562,7 @@ private fun TendonCard(vm: AppViewModel, open: String?, onOpen: (String) -> Unit
     fun k(s: String) = "p_t_${limb}_$s"
     val markers = Cfg.TS.map { s ->
         val v = cur.s[k(s.key)] ?: 0
-        MapMarker(s.key, if (mirror) 280 - s.x else s.x, s.y, v, "$v", k(s.key) == open)
+        MapMarker(s.key, if (mirror) 280 - s.x else s.x, s.y, v, "$v", k(s.key) == open, key = cur.isKey(k(s.key)))
     }
     val lines = Cfg.TS.map { s -> MapLine(if (mirror) 280 - s.x else s.x, s.y, 292f, s.y) }
     val labels = Cfg.TS.map { s -> MapLabel(298f, s.y + 4, s.key, 11f, bold = true) }
@@ -588,6 +592,7 @@ private fun TendonDialog(vm: AppViewModel, kk: String, onDismiss: () -> Unit) {
                 LabeledRow("Where") { ChipFlow(Cfg.tloc(s.key), { cur.on("$kk|$it") }, { vm.toggleTag("$kk|$it") }) }
                 LabeledRow("Pain on palpation 0–3") { ScoreRow(cur.s[kk], 3, { vm.setScore(kk, it) }) }
                 LabeledRow("Findings") { ChipFlow(Cfg.TTAGS, { cur.on("$kk|$it") }, { vm.toggleTag("$kk|$it") }) }
+                KeyToggle(cur.isKey(kk), { vm.toggleKey(kk) })
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Spacer(Modifier.weight(1f))
                     androidx.compose.material3.Button(onDismiss) { Text("Done") }
@@ -637,7 +642,7 @@ private fun romMarkers(vm: AppViewModel, sd: String, open: String?) = Cfg.RJ.map
     // neck: 1 = reaches shoulder (most restricted) .. 3 = flank (best)
     val level = if (neck) (if (v != 0) 4 - v else 0) else v
     val label = if (neck) (if (v != 0) "SGF"[(v - 1).coerceIn(0, 2)].toString() else "–") else "$v"
-    MapMarker(r.key, if (sd == "L") 400 - r.x else r.x, r.y, level, label, k == open, vm.trend(k))
+    MapMarker(r.key, if (sd == "L") 400 - r.x else r.x, r.y, level, label, k == open, vm.trend(k), key = vm.cur.isKey(k))
 }
 
 @Composable
@@ -650,7 +655,7 @@ private fun DorsalCard(vm: AppViewModel, open: String?, onOpen: (String) -> Unit
         r.sides.forEach { sd ->
             val k = "p_e_${r.id}_$sd"
             val cx = 150f + r.offset * xs.getValue(sd)
-            markers += MapMarker(k, cx, r.y, vm.cur.s[k] ?: 0, "${vm.cur.s[k] ?: 0}", k == open, vm.trend(k))
+            markers += MapMarker(k, cx, r.y, vm.cur.s[k] ?: 0, "${vm.cur.s[k] ?: 0}", k == open, vm.trend(k), key = vm.cur.isKey(k))
             if (r.bilateral) labels += MapLabel(cx, r.y - 15, sd, 8f, center = true, muted = true)
         }
     }
@@ -675,7 +680,7 @@ private fun RomRecorded(vm: AppViewModel, onOpen: (String) -> Unit, modifier: Mo
             val ef = Cfg.ENDF_ALL.filter { cur.on("$k|$it") }
             val text = if (r.key == "cerv") (if (v != 0) "nose reaches ${Cfg.CERV[v.coerceIn(1, 3)].removePrefix("to ")}" else "")
             else listOfNotNull(if (v > 0) "$v/3" else null, ef.takeIf { it.isNotEmpty() }?.joinToString(", ")).joinToString(" · ")
-            if (text.isNotEmpty()) rows += Triple(k, if (r.key in Cfg.RJ_MID) r.label else "${Cfg.sideName(sd)} ${r.label}", text)
+            if (text.isNotEmpty() || cur.isKey(k)) rows += Triple(k, if (r.key in Cfg.RJ_MID) r.label else "${Cfg.sideName(sd)} ${r.label}", text)
         }
     }
     Cfg.EPAX.forEach { r ->
@@ -684,14 +689,14 @@ private fun RomRecorded(vm: AppViewModel, onOpen: (String) -> Unit, modifier: Mo
             val v = cur.s[k] ?: 0
             val t = (r.tags ?: Cfg.DTAGS).filter { cur.on("$k|$it") }
             val text = listOfNotNull(if (v > 0) "$v/3" else null, t.takeIf { it.isNotEmpty() }?.joinToString(", ")).joinToString(" · ")
-            if (text.isNotEmpty()) rows += Triple(k, (if (sd == "C") "" else Cfg.sideName(sd) + " ") + r.long, text)
+            if (text.isNotEmpty() || cur.isKey(k)) rows += Triple(k, (if (sd == "C") "" else Cfg.sideName(sd) + " ") + r.long, text)
         }
     }
     SectionCard("Recorded today", if (rows.isEmpty()) "Nothing yet. Tap a joint or spinal level to grade it." else "Tap a line to change it.", modifier = modifier) {
         rows.forEachIndexed { i, (k, title, text) ->
             if (i > 0) HorizontalDivider(color = LocalGk.current.line)
             Column(Modifier.fillMaxWidth().clickable { onOpen(k) }.padding(vertical = 8.dp)) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
+                KeyTitle(title, cur.isKey(k))
                 Muted(text)
             }
         }
@@ -713,6 +718,7 @@ private fun RomDialog(vm: AppViewModel, k: String, onDismiss: () -> Unit) {
             LabeledRow("Mobilisation response 0–3") { ScoreRow(cur.s[k], 3, { vm.toggleScore(k, it) }) }
             LabeledRow("Findings") { ChipFlow(r.tags ?: Cfg.DTAGS, { cur.on("$k|$it") }, { vm.toggleTag("$k|$it") }) }
             Muted("0 = moves freely, 3 = marked resistance or pain.")
+            KeyToggle(cur.isKey(k), { vm.toggleKey(k) })
         }
     } else {
         val sd = k.takeLast(1)
@@ -728,6 +734,7 @@ private fun RomDialog(vm: AppViewModel, k: String, onDismiss: () -> Unit) {
                 LabeledRow(if (r.key in Cfg.BACK_MOVES) "Findings" else "End-feel") { ChipFlow(opts, { cur.on("$k|$it") }, { vm.toggleTag("$k|$it") }) }
                 Muted("0 = moves freely, 3 = marked resistance or pain.")
             }
+            KeyToggle(cur.isKey(k), { vm.toggleKey(k) })
         }
     }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
@@ -868,5 +875,14 @@ private fun PlanCard(vm: AppViewModel) {
         }
         val label = recheckLabel(cur.rc)
         Muted(if (label.isEmpty()) "No re-check date set." else "Re-check on $label. The horse will show on the Patients page when it’s due.", Modifier.padding(top = 8.dp))
+    }
+}
+
+/** A "Recorded today" line title, with a gold star when it's a key finding. */
+@Composable
+private fun KeyTitle(title: String, key: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (key) Text("★ ", style = MaterialTheme.typography.titleSmall, color = KEY_GOLD)
+        Text(title, style = MaterialTheme.typography.titleSmall)
     }
 }

@@ -335,6 +335,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Not through edit(): the box is on the Palpation page but doesn't mean palpation has been done. */
     fun setRecentUpdates(t: String) { cur = cur.copy(ru = t); revision++ }
     fun setConfNotes(t: String) = edit { it.copy(cn = t) }
+    /** Star or unstar a finding as a key finding (leads the owner summary). */
+    fun toggleKey(key: String) = edit { v -> v.copy(kf = if (key in v.kf) v.kf - key else v.kf + key) }
+
     fun setMuscleNote(key: String, t: String) = edit { v -> v.copy(mn = if (t.isBlank()) v.mn - key else v.mn + (key to t)) }
 
     fun togglePlan(item: String) = edit { v -> v.copy(pl = if (item in v.pl) v.pl - item else v.pl + item) }
