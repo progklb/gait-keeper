@@ -19,6 +19,14 @@ android {
         if (project.hasProperty("trial")) applicationIdSuffix = ".trial"
     }
 
+    signingConfigs {
+        // On GitHub Actions the release key is restored from a secret to the file named in
+        // SIGNING_KEYSTORE (the same debug-type key as every earlier release); locally the usual
+        // ~/.android/debug.keystore is used.
+        getByName("debug") {
+            System.getenv("SIGNING_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { storeFile = file(it) }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false

@@ -2,18 +2,28 @@ name: Release
 
 # Push an annotated tag vX.Y to publish a GitHub release with docs/releases/vX.Y.md as its text and
 # the signed Android APK attached. Run it by hand (workflow_dispatch) to test a build: that only
-# uploads the APK as a run artifact and publishes nothing.
+# uploads the APK as a run artifact and publishes nothing, unless you give an existing release's tag,
+# in which case the APK built from the chosen branch is attached to that release.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Attach the APK to this existing release (e.g. v0.8). Leave empty for a test build.'
+        required: false
+        default: ''
+
+env:
+  # the release this run publishes to: the pushed tag, or the tag given by hand; empty for a test build
+  TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
 
 permissions:
   contents: write
 
 jobs:
   release:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.ref_type == 'tag' 
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -21,16 +31,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "Release $GITHUB_REF_NAME already exists, skipping."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists, skipping."
             exit 0
           fi
-          notes="docs/releases/$GITHUB_REF_NAME.md"
+          notes="docs/releases/$TAG.md"
           if [ -f "$notes" ]; then
             sed '1{/^# /d;}' "$notes" > "$RUNNER_TEMP/notes.md"
-            gh release create "$GITHUB_REF_NAME" --title "Gait Keeper $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+            gh release create "$TAG" --title "Gait Keeper $TAG" --notes-file "$RUNNER_TEMP/notes.md"
           else
-            gh release create "$GITHUB_REF_NAME" --title "Gait Keeper $GITHUB_REF_NAME" --generate-notes
+            gh release create "$TAG" --title "Gait Keeper $TAG" --generate-notes
           fi
 
   android:
@@ -54,10 +64,10 @@ jobs:
           KEYSTORE_B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
-            mkdir -p ~/.android
-            echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
-            echo "Signing key restored."
-          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/signing.keystore"
+            echo "SIGNING_KEYSTORE=$RUNNER_TEMP/signing.keystore" >> "$GITHUB_ENV"
+            echo "Signing key restored ($(wc -c < "$RUNNER_TEMP/signing.keystore") bytes)."
+          elif [ -n "$TAG" ]; then
             echo "::error::The ANDROID_SIGNING_KEYSTORE secret is not set, so this APK would not install over earlier versions. Not publishing it."
             exit 1
           else
@@ -70,13 +80,13 @@ jobs:
       - name: Name and check the APK
         id: apk
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          [[ "$GITHUB_REF" == refs/tags/* ]] || version="$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | cut -d'"' -f2)-test"
+          version="${TAG#v}"
+          [ -n "$TAG" ] || version="$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | cut -d'"' -f2)-test"
           file="gait-keeper-$version-android.apk"
           cp app/build/outputs/apk/release/app-release.apk "$file"
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
           "$apksigner" verify --print-certs "$file" | tee "$RUNNER_TEMP/certs.txt"
-          if [[ "$GITHUB_REF" == refs/tags/* ]] && ! grep -q "SHA-256 digest: ${{ vars.ANDROID_SIGNING_SHA256 || '3947e583600ae08fa1e6a7d755fa9026f0297f49e458432508517f4cec51751e' }}" "$RUNNER_TEMP/certs.txt"; then
+          if [ -n "$TAG" ] && ! grep -q "SHA-256 digest: ${{ vars.ANDROID_SIGNING_SHA256 || '3947e583600ae08fa1e6a7d755fa9026f0297f49e458432508517f4cec51751e' }}" "$RUNNER_TEMP/certs.txt"; then
             echo "::error::The APK is signed with a different key from earlier releases, so it would not install over them."
             exit 1
           fi
@@ -88,7 +98,7 @@ jobs:
           path: ${{ steps.apk.outputs.file }}
 
       - name: Attach to the release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: env.TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" "${{ steps.apk.outputs.file }}" --clobber
+        run: gh release upload "$TAG" "${{ steps.apk.outputs.file }}" --clobber
