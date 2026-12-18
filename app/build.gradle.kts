@@ -14,6 +14,9 @@ android {
         targetSdk = 35
         versionCode = 9
         versionName = "0.8"
+        // -Ptrial builds a separate copy (com.erl.gaitkeeper.trial) that installs alongside the real
+        // app, so screenshots and tests never touch real patients.
+        if (project.hasProperty("trial")) applicationIdSuffix = ".trial"
     }
 
     buildTypes {

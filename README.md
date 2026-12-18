@@ -15,6 +15,18 @@ prototype in `docs/equine-assessment-offline.html`, built to the developer hando
 - Fully offline, no INTERNET permission, no analytics; data in app-private storage, excluded
   from cloud/device backup.
 
+## Installing
+Download the latest **`gait-keeper-X.Y-android.apk`** from the
+[releases page](https://github.com/progklb/gait-keeper/releases) on your Android phone or tablet
+(Android 8.0 or newer) and open it.
+
+- Android asks you to allow installs from the app you downloaded it with (your browser or Files).
+  Allow it once, then tap **Install**. This shows up because the app comes from GitHub rather than
+  the Play Store.
+- Google Play Protect may say it doesn't recognise the app. Tap **More details → Install anyway**.
+- Each new version installs over the old one and keeps all your patients. Export a backup first
+  anyway (Patients → *Backup & move devices*).
+
 ## Moving data between devices
 Patients → *Backup & move devices*: **Export backup** (save a file), **Send to device**
 (share sheet: Quick Share, email, Drive…) and **Import backup**. The file is the prototype's
@@ -28,6 +40,21 @@ JDK 17 at `/opt/homebrew/opt/openjdk@17`:
 
 `assembleRelease` is signed with the debug key for sideloading; use a real key before any
 store upload.
+
+## How to release
+1. Write the notes in `docs/releases/vX.Y.md` and bump `versionCode` / `versionName` in
+   `app/build.gradle.kts`.
+2. Create an annotated tag `vX.Y` and push `main` with its tags (in Fork, tick **Push all tags**).
+3. The *Release* GitHub Actions workflow publishes the release with those notes, runs the tests,
+   builds the APK on GitHub's machines and attaches it as `gait-keeper-X.Y-android.apk`.
+
+Releases are signed with the key in the `ANDROID_SIGNING_KEYSTORE` secret, the same key as every
+earlier version, so updates install over the old app. The workflow refuses to publish an APK signed
+with any other key. Run the workflow by hand (*Actions → Release → Run workflow*) for a test build:
+it uploads the APK as a run artifact and publishes nothing.
+
+Screenshots in `docs/screenshots/` come from `scripts/screenshots.sh`, which uses a separate
+trial copy of the app and only the invented demo patient.
 
 ## Code map
 - `data/Config.kt` – region/finding arrays (the storage-key contract)
