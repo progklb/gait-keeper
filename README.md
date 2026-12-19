@@ -48,9 +48,10 @@ store upload.
 3. The *Release* GitHub Actions workflow publishes the release with those notes, runs the tests,
    builds the APK on GitHub's machines and attaches it as `gait-keeper-X.Y-android.apk`.
 
-Releases are signed with the key in the `ANDROID_SIGNING_KEYSTORE` secret, the same key as every
-earlier version, so updates install over the old app. The workflow refuses to publish an APK signed
-with any other key. Run the workflow by hand (*Actions → Release → Run workflow*) for a test build:
+Signing: if the `ANDROID_SIGNING_KEYSTORE` secret (a base64 keystore) is set, releases are signed with
+it. Without it, GitHub signs with a fresh debug key: the APK installs fine, but not over a copy signed
+with a different key, so uninstall that copy first (export a backup before). The run shows a warning
+when the key differs from earlier releases. Run the workflow by hand (*Actions → Release → Run workflow*) for a test build:
 it uploads the APK as a run artifact and publishes nothing. Give it an existing release's tag (e.g.
 `v0.8`) to build from the chosen branch and attach the APK to that release instead.
 

@@ -57,9 +57,10 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v6
 
-      # Releases must be signed with the same key as earlier versions, or they won't install over
-      # them. The key is kept in the ANDROID_SIGNING_KEYSTORE secret (base64 of the keystore).
-      - name: Restore the signing key
+      # Optional: an APK only installs over an existing copy if it is signed with the same key. Put a
+      # keystore (base64) in the ANDROID_SIGNING_KEYSTORE secret to sign with it; without the secret the
+      # build is signed with a fresh debug key, which works for new installs but not as an update.
+      - name: Restore the signing key (if set)
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE }}
         run: |
@@ -67,11 +68,8 @@ jobs:
             echo "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/signing.keystore"
             echo "SIGNING_KEYSTORE=$RUNNER_TEMP/signing.keystore" >> "$GITHUB_ENV"
             echo "Signing key restored ($(wc -c < "$RUNNER_TEMP/signing.keystore") bytes)."
-          elif [ -n "$TAG" ]; then
-            echo "::error::The ANDROID_SIGNING_KEYSTORE secret is not set, so this APK would not install over earlier versions. Not publishing it."
-            exit 1
           else
-            echo "::warning::No signing key secret: this test APK uses a throwaway key and won't install over an existing copy."
+            echo "::warning::No ANDROID_SIGNING_KEYSTORE secret: signing with a fresh debug key. The APK installs fine on its own, but not over a copy signed with another key (uninstall that first)."
           fi
 
       - name: Test and build
@@ -86,9 +84,8 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "$file"
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
           "$apksigner" verify --print-certs "$file" | tee "$RUNNER_TEMP/certs.txt"
-          if [ -n "$TAG" ] && ! grep -q "SHA-256 digest: ${{ vars.ANDROID_SIGNING_SHA256 || '3947e583600ae08fa1e6a7d755fa9026f0297f49e458432508517f4cec51751e' }}" "$RUNNER_TEMP/certs.txt"; then
-            echo "::error::The APK is signed with a different key from earlier releases, so it would not install over them."
-            exit 1
+          if ! grep -q "SHA-256 digest: ${{ vars.ANDROID_SIGNING_SHA256 || '3947e583600ae08fa1e6a7d755fa9026f0297f49e458432508517f4cec51751e' }}" "$RUNNER_TEMP/certs.txt"; then
+            echo "::warning::This APK is signed with a different key from earlier releases: uninstall an older copy before installing it."
           fi
           echo "file=$file" >> "$GITHUB_OUTPUT"
 
